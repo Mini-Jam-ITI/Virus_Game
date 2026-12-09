@@ -5,6 +5,7 @@
 
 #include "WindowRecognition.h"
 #include "Window.h"
+#include "Player.h"
 
 using namespace sf;
 using namespace std;
@@ -200,15 +201,12 @@ int main() {
 	sf::RenderWindow* currentWindow = &windows[0];
 	currentWindow->requestFocus();
 
-	sf::Vector2f playerPos =
+	sf::Vector2f playerSize(30.f, 30.f);
+	sf::Vector2f startPos =
 		sf::Vector2f(windows[0].getPosition()) +
-		sf::Vector2f(windows[0].getSize()) * 0.5f;
+		(sf::Vector2f(windows[0].getSize()) - playerSize) * 0.5f;
 
-	sf::CircleShape player(15.f);
-	player.setOrigin({ 15.f, 15.f });
-	player.setFillColor(sf::Color::Green);
-
-	float speed = 300.f;
+	Player player(startPos, playerSize, 300.f);
 	sf::Vector2i lastWindowPos = currentWindow->getPosition();
 
 	sf::Clock clock;
@@ -232,7 +230,7 @@ int main() {
 		if (currentWindow && currentWindow->isOpen()) {
 			sf::Vector2i winPos = currentWindow->getPosition();
 			if (winPos != lastWindowPos) {
-				playerPos += sf::Vector2f(winPos - lastWindowPos);
+				player.move(sf::Vector2f(winPos - lastWindowPos));
 				lastWindowPos = winPos;
 			}
 		}
@@ -240,31 +238,47 @@ int main() {
 		// Update
 		float dt = std::min(clock.restart().asSeconds(), 0.05f);
 
-		sf::Vector2f move(0.f, 0.f);
-		bool tryingToMove = false;
-		if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::A)) { move.x -= 1.f; tryingToMove = true; }
-		if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::D)) { move.x += 1.f; tryingToMove = true; }
-		if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::W)) { move.y -= 1.f; tryingToMove = true; }
-		if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::S)) { move.y += 1.f; tryingToMove = true; }
+		float horiz = player.getHorizontalInput();
+		bool tryingToMove = (horiz != 0.f) || player.isJumpKeyPressed();
 
-		sf::Vector2f delta = move * speed * dt;
+		player.tryJump();
+		player.applyGravity(dt);
 
-		auto tryMove = [&](sf::Vector2f nextPos, sf::Vector2f dir) {
+		sf::Vector2f delta(horiz * player.getSpeed() * dt, player.getVelocityY() * dt);
+
+		auto tryMove = [&](sf::Vector2f nextPos, sf::Vector2f axisDir) {
 			if (!currentWindow || !currentWindow->isOpen()) return;
 
-			sf::FloatRect curBounds(
-				sf::Vector2f(currentWindow->getPosition()),
-				sf::Vector2f(currentWindow->getSize())
-			);
+			sf::Vector2f size = player.getSize();
+			sf::Vector2f curPos(currentWindow->getPosition());
+			sf::Vector2f curSize(currentWindow->getSize());
 
-			if (curBounds.contains(nextPos)) {
-				playerPos = nextPos;
+			float minX = curPos.x;
+			float maxX = curPos.x + curSize.x - size.x;
+			float minY = curPos.y;
+			float maxY = curPos.y + curSize.y - size.y;
+
+			if (nextPos.x >= minX && nextPos.x <= maxX &&
+				nextPos.y >= minY && nextPos.y <= maxY) {
+				player.setPosition(nextPos);
+				if (axisDir.y != 0.f) {
+					player.setGrounded(false);
+				}
 				return;
 			}
 
-			sf::Vector2f probe = nextPos + dir * 40.f;
-			sf::RenderWindow* nextWin = GetCurrentWindow(windows, nextPos);
-			if (!nextWin) {
+			sf::Vector2f nextCenter = nextPos + size * 0.5f;
+			sf::Vector2f edgePoint = nextCenter + sf::Vector2f(
+				axisDir.x * (size.x * 0.5f + 2.f),
+				axisDir.y * (size.y * 0.5f + 2.f)
+			);
+			sf::Vector2f probe = nextCenter + sf::Vector2f(
+				axisDir.x * (size.x * 0.5f + 45.f),
+				axisDir.y * (size.y * 0.5f + 55.f)
+			);
+
+			sf::RenderWindow* nextWin = GetCurrentWindow(windows, edgePoint);
+			if (!nextWin || nextWin == currentWindow) {
 				nextWin = GetCurrentWindow(windows, probe);
 			}
 
@@ -273,21 +287,43 @@ int main() {
 				lastWindowPos = currentWindow->getPosition();
 				sf::Vector2f nPos(nextWin->getPosition());
 				sf::Vector2f nSize(nextWin->getSize());
-				playerPos.x = std::clamp(nextPos.x, nPos.x + 1.f, nPos.x + nSize.x - 1.f);
-				playerPos.y = std::clamp(nextPos.y, nPos.y + 1.f, nPos.y + nSize.y - 1.f);
+				player.setPosition({
+					std::clamp(nextPos.x, nPos.x, nPos.x + nSize.x - size.x),
+					std::clamp(nextPos.y, nPos.y, nPos.y + nSize.y - size.y)
+				});
+				if (axisDir.y != 0.f) {
+					player.setGrounded(false);
+				}
+			}
+			else {
+				player.setPosition({
+					std::clamp(nextPos.x, minX, maxX),
+					std::clamp(nextPos.y, minY, maxY)
+				});
+				if (axisDir.y > 0.f) {
+					player.setVelocityY(0.f);
+					player.setGrounded(true);
+				}
+				else if (axisDir.y < 0.f) {
+					player.setVelocityY(0.f);
+				}
 			}
 		};
 
-		if (delta.x != 0.f) tryMove({ playerPos.x + delta.x, playerPos.y }, { move.x, 0.f });
-		if (delta.y != 0.f) tryMove({ playerPos.x, playerPos.y + delta.y }, { 0.f, move.y });
+		if (delta.x != 0.f) {
+			sf::Vector2f pos = player.getPosition();
+			tryMove({ pos.x + delta.x, pos.y }, { delta.x > 0.f ? 1.f : -1.f, 0.f });
+		}
+		if (delta.y != 0.f) {
+			sf::Vector2f pos = player.getPosition();
+			tryMove({ pos.x, pos.y + delta.y }, { 0.f, delta.y > 0.f ? 1.f : -1.f });
+		}
 
 		if (tryingToMove && currentWindow && currentWindow->isOpen() && !currentWindow->hasFocus()) {
 			currentWindow->requestFocus();
 		}
 
 		// Render
-		player.setPosition(playerPos);
-
 		for (sf::RenderWindow& win : windows) {
 			if (!win.isOpen()) continue;
 
@@ -299,7 +335,7 @@ int main() {
 
 			win.clear(sf::Color(30, 30, 30));
 			if (&win == currentWindow) {
-				win.draw(player);
+				player.draw(win);
 			}
 			win.display();
 		}
