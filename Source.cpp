@@ -324,11 +324,72 @@ bool HitsLevelSolid(
 	return false;
 }
 
+struct FireGoal {
+	std::array<sf::Texture, 3> frames;
+	std::size_t currentFrame = 0;
+	float timer = 0.f;
+	float frameDuration = 0.12f;
+	sf::Vector2f size{ 65.f, 100.f };
+	sf::Vector2f localPos{ 0.f, 0.f };
+
+	void load(const std::string& fireDir) {
+		for (std::size_t i = 0; i < frames.size(); ++i) {
+			std::string path = fireDir + std::to_string(i + 1) + ".png";
+			if (!frames[i].loadFromFile(path)) {
+				cerr << "Failed to load fire frame: " << path << endl;
+			}
+			frames[i].setSmooth(true);
+		}
+	}
+
+	void update(float dt) {
+		timer += dt;
+		while (timer >= frameDuration) {
+			timer -= frameDuration;
+			currentFrame = (currentFrame + 1) % frames.size();
+		}
+	}
+
+	void placeAtEndOfLastWindow(const sf::RenderWindow& lastWin, const LevelAssets& level, std::size_t lastIndex) {
+		sf::Vector2f winSize(lastWin.getSize());
+		float x = winSize.x - size.x - 16.f;
+		float floorY = winSize.y;
+
+		if (lastIndex < level.levelImages.size()) {
+			const sf::Image& img = level.levelImages[lastIndex];
+			sf::Vector2u texSize = img.getSize();
+			if (texSize.x > 0 && texSize.y > 0) {
+				float scale = winSize.x / static_cast<float>(texSize.x);
+				float drawHeight = static_cast<float>(texSize.y) * scale;
+				float imgTopLocalY = winSize.y - drawHeight;
+
+				unsigned int sampleX = static_cast<unsigned int>(
+					std::clamp((x + size.x * 0.5f) / scale, 0.f, static_cast<float>(texSize.x - 1))
+				);
+
+				int y = static_cast<int>(texSize.y) - 1;
+				while (y >= 0 && img.getPixel({ sampleX, static_cast<unsigned int>(y) }).a > 128) {
+					--y;
+				}
+				floorY = imgTopLocalY + static_cast<float>(y + 1) * scale;
+			}
+		}
+
+		localPos = { x, floorY - size.y };
+	}
+
+	sf::FloatRect getDesktopHitbox(const sf::RenderWindow& lastWin) const {
+		sf::Vector2f winPos(lastWin.getPosition());
+		return sf::FloatRect(winPos + localPos, size);
+	}
+};
+
 void RenderLevel(
 	std::vector<sf::RenderWindow>& windows,
 	const LevelAssets& level,
 	sf::RenderWindow* currentWindow,
-	const Player& player)
+	const Player& player,
+	const FireGoal& fire)
 {
 	for (std::size_t i = 0; i < windows.size(); ++i) {
 		sf::RenderWindow& win = windows[i];
@@ -361,6 +422,20 @@ void RenderLevel(
 					win.draw(outlineRect);
 				}
 			}
+		}
+
+		if (i == windows.size() - 1 && fire.frames[fire.currentFrame].getSize().x > 0) {
+			sf::RectangleShape fireRect(fire.size);
+			fireRect.setTexture(&fire.frames[fire.currentFrame], true);
+			fireRect.setPosition(fire.localPos);
+			win.draw(fireRect);
+
+			sf::RectangleShape fireHitboxOutline(fire.size);
+			fireHitboxOutline.setPosition(fire.localPos);
+			fireHitboxOutline.setFillColor(sf::Color::Transparent);
+			fireHitboxOutline.setOutlineColor(sf::Color::Red);
+			fireHitboxOutline.setOutlineThickness(2.f);
+			win.draw(fireHitboxOutline);
 		}
 
 		sf::FloatRect desktopRect(
@@ -427,7 +502,7 @@ int main() {
 	sf::RenderWindow* currentWindow = nullptr;
 	sf::Vector2i lastWindowPos(0, 0);
 	bool allowWindowSwitch = false;
-	bool level1Opened = false;
+	int activeDrive = -1; // -1 = none open, 2 = E:, 1 = D:, 0 = C:
 
 	sf::Vector2f playerSize(80.f, 70.f);
 	Player player({ 0.f, 0.f }, playerSize, 300.f);
@@ -436,6 +511,8 @@ int main() {
 	}
 
 	LevelAssets currentLevel;
+	FireGoal fireGoal;
+	fireGoal.load("Art/Animation/Fire/");
 
 	// Desktop "This PC" background and clickable drive icon
 	const std::string desktopDir = "Art/Desktop/This PC/";
@@ -496,30 +573,45 @@ int main() {
 		}
 	};
 
-	auto openLevel1Windows = [&]() {
-		if (level1Opened) return;
-		level1Opened = true;
+	auto openDriveLevel = [&](int driveIndex, const std::string& levelDir, const std::vector<std::string>& titles) {
+		if (activeDrive != -1) return;
+		activeDrive = driveIndex;
 
 		resetAllDriveHovers();
 
-		windows = createRandomWindows(
-			4,
-			{ "AntiVirus 1", "AntiVirus 2", "AntiVirus 3", "AntiVirus 4" },
-			{ 500u, 500u }
-		);
+		// Use the drive's own art folder if it exists; fall back to E Drive Level 1 until added
+		std::string dirToLoad = std::filesystem::exists(levelDir + "bg.png")
+			? levelDir
+			: "Art/Levels/E Drive/Level 1/";
+
+		windows = createRandomWindows(titles.size(), titles, { 500u, 500u });
 		for (sf::RenderWindow& win : windows) {
 			SetWindowOwner(win, mainWindow);
 		}
 
-		LoadLevel(currentLevel, "Art/Levels/E Drive/Level 1/", windows.size());
+		LoadLevel(currentLevel, dirToLoad, windows.size());
 		SpawnPlayerInWindow0(windows, player, currentWindow, lastWindowPos, allowWindowSwitch);
+
+		fireGoal.currentFrame = 0;
+		fireGoal.timer = 0.f;
+		fireGoal.placeAtEndOfLastWindow(windows.back(), currentLevel, windows.size() - 1);
 	};
 
-	// C: (0) and D: (1) can be hovered only for now; E: (2) opens Level 1
+	// Start with only E: (2) clickable; completing E: unlocks D: (1), completing D: unlocks C: (0)
 	drives[0].clickable = false;
+	drives[0].click.setOnClick([&]() {
+		openDriveLevel(0, "Art/Levels/C Drive/Level 1/", { "C Drive 1", "C Drive 2", "C Drive 3", "C Drive 4" });
+	});
+
 	drives[1].clickable = false;
+	drives[1].click.setOnClick([&]() {
+		openDriveLevel(1, "Art/Levels/D Drive/Level 1/", { "D Drive 1", "D Drive 2", "D Drive 3", "D Drive 4" });
+	});
+
 	drives[2].clickable = true;
-	drives[2].click.setOnClick(openLevel1Windows);
+	drives[2].click.setOnClick([&]() {
+		openDriveLevel(2, "Art/Levels/E Drive/Level 1/", { "AntiVirus 1", "AntiVirus 2", "AntiVirus 3", "AntiVirus 4" });
+	});
 
 	sf::Clock clock;
 
@@ -538,7 +630,7 @@ int main() {
 				}
 			}
 
-			if (!level1Opened) {
+			if (activeDrive == -1) {
 				for (DriveIcon& drive : drives) {
 					if (drive.clickable) {
 						drive.click.handleEvent(*event, drive.sprite, mainWindow);
@@ -565,10 +657,28 @@ int main() {
 
 		if (!mainWindow.isOpen()) break;
 
+		// If user manually closed all level windows, return to main screen
+		if (activeDrive != -1) {
+			bool anySubOpen = false;
+			for (const sf::RenderWindow& win : windows) {
+				if (win.isOpen()) {
+					anySubOpen = true;
+					break;
+				}
+			}
+			if (!anySubOpen) {
+				SetLockedWindow(nullptr);
+				windows.clear();
+				currentWindow = nullptr;
+				activeDrive = -1;
+				mainWindow.requestFocus();
+			}
+		}
+
 		float dt = std::min(clock.restart().asSeconds(), 0.05f);
 
 		// Update hover state on main fullscreen window
-		if (!level1Opened) {
+		if (activeDrive == -1) {
 			for (DriveIcon& drive : drives) {
 				drive.hover.updateSwap(drive.sprite, driveNormalTex, mainWindow, true);
 				drive.sprite.setOrigin(sf::Vector2f(drive.sprite.getTexture().getSize()) * 0.5f);
@@ -583,7 +693,10 @@ int main() {
 		}
 		mainWindow.display();
 
-		if (!level1Opened) continue;
+		if (activeDrive == -1) continue;
+
+		// Animate the fire goal
+		fireGoal.update(dt);
 
 		// If the user drags the current window, keep the player moving with it
 		if (currentWindow && currentWindow->isOpen()) {
@@ -720,8 +833,36 @@ int main() {
 			currentWindow->requestFocus();
 		}
 
+		// Check if the player reached the fire goal in the last window
+		if (!windows.empty() && currentWindow == &windows.back() && windows.back().isOpen()) {
+			if (player.getHitbox().findIntersection(fireGoal.getDesktopHitbox(windows.back())).has_value()) {
+				int completedDrive = activeDrive;
+
+				SetLockedWindow(nullptr);
+				for (sf::RenderWindow& win : windows) {
+					if (win.isOpen()) {
+						win.close();
+					}
+				}
+				windows.clear();
+				currentWindow = nullptr;
+				activeDrive = -1;
+
+				// Mark completed drive done and unlock the next drive (E -> D -> C)
+				if (completedDrive >= 0 && completedDrive < static_cast<int>(drives.size())) {
+					drives[completedDrive].clickable = false;
+					if (completedDrive - 1 >= 0) {
+						drives[completedDrive - 1].clickable = true;
+					}
+				}
+
+				mainWindow.requestFocus();
+				continue;
+			}
+		}
+
 		// Render AntiVirus windows
-		RenderLevel(windows, currentLevel, currentWindow, player);
+		RenderLevel(windows, currentLevel, currentWindow, player, fireGoal);
 	}
 
 	for (sf::RenderWindow& win : windows) {
