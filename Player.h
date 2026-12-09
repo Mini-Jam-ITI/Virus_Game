@@ -1,5 +1,6 @@
 #pragma once
 #include <SFML/Graphics.hpp>
+#include <filesystem>
 
 class Player
 {
@@ -10,6 +11,7 @@ public:
     // Reads keyboard, applies gravity/jump, moves the player, keeps it inside the given bounds
     void update(float dt, sf::Vector2u windowSize);
     void draw(sf::RenderTarget& target) const;
+    bool loadTexture(const std::filesystem::path& path);
 
     float getHorizontalInput() const;
     bool isJumpKeyPressed() const;
@@ -26,8 +28,12 @@ public:
     void move(sf::Vector2f offset);
     void setVelocityY(float vy);
     void setGrounded(bool grounded);
+    void setFacingRight(bool facingRight);
 
 private:
+    void updateTextureFacing();
+
+    sf::Texture m_texture;
     sf::RectangleShape m_shape;
     float m_speed;
     float m_jumpSpeed;
@@ -35,4 +41,5 @@ private:
     float m_velocityY = 0.f;
     bool m_isGrounded = false;
     bool m_jumpKeyWasPressed = false;
+    bool m_facingRight = false;
 };

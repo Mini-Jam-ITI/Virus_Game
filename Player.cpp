@@ -58,7 +58,11 @@ void Player::update(float dt, sf::Vector2u windowSize)
     tryJump();
     applyGravity(dt);
 
-    float moveX = getHorizontalInput() * m_speed * dt;
+    float dirX = getHorizontalInput();
+    if (dirX > 0.f) setFacingRight(true);
+    else if (dirX < 0.f) setFacingRight(false);
+
+    float moveX = dirX * m_speed * dt;
     float moveY = m_velocityY * dt;
     m_shape.move({ moveX, moveY });
 
@@ -94,6 +98,26 @@ void Player::update(float dt, sf::Vector2u windowSize)
 void Player::draw(sf::RenderTarget& target) const
 {
     target.draw(m_shape);
+}
+
+bool Player::loadTexture(const std::filesystem::path& path)
+{
+    bool loaded = m_texture.loadFromFile(path);
+    if (!loaded)
+    {
+        loaded = m_texture.loadFromFile(std::filesystem::path("../..") / path);
+    }
+
+    if (!loaded)
+    {
+        return false;
+    }
+
+    m_texture.setSmooth(true);
+    m_shape.setTexture(&m_texture, true);
+    m_shape.setFillColor(sf::Color::White);
+    updateTextureFacing();
+    return true;
 }
 
 sf::Vector2f Player::getPosition() const
@@ -139,4 +163,37 @@ void Player::setVelocityY(float vy)
 void Player::setGrounded(bool grounded)
 {
     m_isGrounded = grounded;
+}
+
+void Player::setFacingRight(bool facingRight)
+{
+    if (m_facingRight == facingRight)
+    {
+        return;
+    }
+
+    m_facingRight = facingRight;
+    updateTextureFacing();
+}
+
+void Player::updateTextureFacing()
+{
+    sf::Vector2u texSize = m_texture.getSize();
+    if (texSize.x == 0 || texSize.y == 0)
+    {
+        return;
+    }
+
+    int w = static_cast<int>(texSize.x);
+    int h = static_cast<int>(texSize.y);
+
+    // hero.png faces left by default; flip horizontally when facing right
+    if (m_facingRight)
+    {
+        m_shape.setTextureRect(sf::IntRect({ w, 0 }, { -w, h }));
+    }
+    else
+    {
+        m_shape.setTextureRect(sf::IntRect({ 0, 0 }, { w, h }));
+    }
 }

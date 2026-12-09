@@ -199,14 +199,18 @@ bool CircleAABB(Vec2 c, float r, const AABB& b) {
 int main() {
 	auto windows = createRandomWindows(3, { "AntiVirus 1", "AntiVirus 2", "AntiVirus 3" }, { 500u, 500u });
 	sf::RenderWindow* currentWindow = &windows[0];
+	SetLockedWindow(currentWindow);
 	currentWindow->requestFocus();
 
-	sf::Vector2f playerSize(30.f, 30.f);
+	sf::Vector2f playerSize(80.f, 70.f);
 	sf::Vector2f startPos =
 		sf::Vector2f(windows[0].getPosition()) +
 		(sf::Vector2f(windows[0].getSize()) - playerSize) * 0.5f;
 
 	Player player(startPos, playerSize, 300.f);
+	if (!player.loadTexture("Art/Characters/hero.png")) {
+		cerr << "Failed to load player texture: Art/Characters/hero.png" << endl;
+	}
 	sf::Vector2i lastWindowPos = currentWindow->getPosition();
 
 	sf::Clock clock;
@@ -239,6 +243,9 @@ int main() {
 		float dt = std::min(clock.restart().asSeconds(), 0.05f);
 
 		float horiz = player.getHorizontalInput();
+		if (horiz > 0.f) player.setFacingRight(true);
+		else if (horiz < 0.f) player.setFacingRight(false);
+
 		bool tryingToMove = (horiz != 0.f) || player.isJumpKeyPressed();
 
 		player.tryJump();
@@ -284,6 +291,7 @@ int main() {
 
 			if (nextWin && nextWin != currentWindow) {
 				currentWindow = nextWin;
+				SetLockedWindow(currentWindow);
 				lastWindowPos = currentWindow->getPosition();
 				sf::Vector2f nPos(nextWin->getPosition());
 				sf::Vector2f nSize(nextWin->getSize());
