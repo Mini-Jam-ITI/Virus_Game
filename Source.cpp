@@ -2,6 +2,7 @@
 #include <SFML/Graphics.hpp>
 #include <math.h>
 #include <cmath>
+#include <array> 
 
 #include "WindowRecognition.h"
 #include "Window.h"
@@ -196,22 +197,122 @@ bool CircleAABB(Vec2 c, float r, const AABB& b) {
 }
 //__________________________________________________________________________________________________
 
-int main() {
-	auto windows = createRandomWindows(3, { "AntiVirus 1", "AntiVirus 2", "AntiVirus 3" }, { 500u, 500u });
-	sf::RenderWindow* currentWindow = &windows[0];
+struct LevelAssets {
+	sf::Texture bgTexture;
+	std::vector<sf::Texture> levelTextures;
+};
+
+void LoadLevel(LevelAssets& level, const std::string& levelDir, std::size_t windowCount) {
+	if (!level.bgTexture.loadFromFile(levelDir + "bg.png")) {
+		cerr << "Failed to load: " << levelDir << "bg.png" << endl;
+	}
+	level.bgTexture.setSmooth(true);
+
+	level.levelTextures.resize(windowCount);
+	for (std::size_t i = 0; i < windowCount; ++i) {
+		std::string path = levelDir + std::to_string(i + 1) + ".png";
+		if (!level.levelTextures[i].loadFromFile(path)) {
+			cerr << "Failed to load: " << path << endl;
+		}
+		level.levelTextures[i].setSmooth(true);
+	}
+}
+
+void RenderLevel(
+	std::vector<sf::RenderWindow>& windows,
+	const LevelAssets& level,
+	sf::RenderWindow* currentWindow,
+	const Player& player)
+{
+	for (std::size_t i = 0; i < windows.size(); ++i) {
+		sf::RenderWindow& win = windows[i];
+		if (!win.isOpen()) continue;
+
+		win.clear(sf::Color(30, 30, 30));
+
+		win.setView(win.getDefaultView());
+		sf::Vector2f winSize(win.getSize());
+
+		sf::RectangleShape bgRect(winSize);
+		bgRect.setTexture(&level.bgTexture, true);
+		win.draw(bgRect);
+
+		if (i < level.levelTextures.size()) {
+			sf::Vector2u texSize = level.levelTextures[i].getSize();
+			if (texSize.x > 0 && texSize.y > 0) {
+				float scale = winSize.x / static_cast<float>(texSize.x);
+				float drawHeight = static_cast<float>(texSize.y) * scale;
+
+				sf::RectangleShape levelRect({ winSize.x, drawHeight });
+				levelRect.setTexture(&level.levelTextures[i], true);
+				levelRect.setPosition({ 0.f, winSize.y - drawHeight });
+				win.draw(levelRect);
+			}
+		}
+
+		sf::FloatRect desktopRect(
+			sf::Vector2f(win.getPosition()),
+			winSize
+		);
+		win.setView(sf::View(desktopRect));
+
+		if (&win == currentWindow) {
+			player.draw(win);
+		}
+		win.display();
+	}
+}
+
+void SpawnPlayerInWindow0(
+	std::vector<sf::RenderWindow>& windows,
+	Player& player,
+	sf::RenderWindow*& currentWindow,
+	sf::Vector2i& lastWindowPos,
+	bool& allowWindowSwitch)
+{
+	if (windows.empty()) return;
+
+	currentWindow = &windows[0];
 	SetLockedWindow(currentWindow);
 	currentWindow->requestFocus();
+	lastWindowPos = currentWindow->getPosition();
+	allowWindowSwitch = false;
+
+	sf::Vector2f winPos(currentWindow->getPosition());
+	sf::Vector2f winSize(currentWindow->getSize());
+	sf::Vector2f playerSize = player.getSize();
+
+	sf::Vector2f spawnPos(
+		winPos.x + (winSize.x - playerSize.x) * 0.5f,
+		winPos.y + winSize.y - playerSize.y
+	);
+
+	player.setPosition(spawnPos);
+	player.setVelocityY(0.f);
+	player.setGrounded(true);
+}
+
+int main() {
+	auto windows = createRandomWindows(
+		4,
+		{ "AntiVirus 1", "AntiVirus 2", "AntiVirus 3", "AntiVirus 4" },
+		{ 500u, 500u }
+	);
+
+	sf::RenderWindow* currentWindow = nullptr;
+	sf::Vector2i lastWindowPos(0, 0);
+	bool allowWindowSwitch = false;
 
 	sf::Vector2f playerSize(80.f, 70.f);
-	sf::Vector2f startPos =
-		sf::Vector2f(windows[0].getPosition()) +
-		(sf::Vector2f(windows[0].getSize()) - playerSize) * 0.5f;
-
-	Player player(startPos, playerSize, 300.f);
+	Player player({ 0.f, 0.f }, playerSize, 300.f);
 	if (!player.loadTexture("Art/Characters/hero.png")) {
 		cerr << "Failed to load player texture: Art/Characters/hero.png" << endl;
 	}
-	sf::Vector2i lastWindowPos = currentWindow->getPosition();
+
+	SpawnPlayerInWindow0(windows, player, currentWindow, lastWindowPos, allowWindowSwitch);
+
+	LevelAssets currentLevel;
+	LoadLevel(currentLevel, "Art/Levels/E Drive/Level 1/", windows.size());
 
 	sf::Clock clock;
 
@@ -247,6 +348,7 @@ int main() {
 		else if (horiz < 0.f) player.setFacingRight(false);
 
 		bool tryingToMove = (horiz != 0.f) || player.isJumpKeyPressed();
+		if (tryingToMove) allowWindowSwitch = true;
 
 		player.tryJump();
 		player.applyGravity(dt);
@@ -289,7 +391,7 @@ int main() {
 				nextWin = GetCurrentWindow(windows, probe);
 			}
 
-			if (nextWin && nextWin != currentWindow) {
+			if (allowWindowSwitch && nextWin && nextWin != currentWindow) {
 				currentWindow = nextWin;
 				SetLockedWindow(currentWindow);
 				lastWindowPos = currentWindow->getPosition();
@@ -332,20 +434,6 @@ int main() {
 		}
 
 		// Render
-		for (sf::RenderWindow& win : windows) {
-			if (!win.isOpen()) continue;
-
-			sf::FloatRect desktopRect(
-				sf::Vector2f(win.getPosition()),
-				sf::Vector2f(win.getSize())
-			);
-			win.setView(sf::View(desktopRect));
-
-			win.clear(sf::Color(30, 30, 30));
-			if (&win == currentWindow) {
-				player.draw(win);
-			}
-			win.display();
-		}
+		RenderLevel(windows, currentLevel, currentWindow, player);
 	}
 }
