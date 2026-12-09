@@ -198,6 +198,7 @@ bool CircleAABB(Vec2 c, float r, const AABB& b) {
 int main() {
 	auto windows = createRandomWindows(3, { "AntiVirus 1", "AntiVirus 2", "AntiVirus 3" }, { 500u, 500u });
 	sf::RenderWindow* currentWindow = &windows[0];
+	currentWindow->requestFocus();
 
 	sf::Vector2f playerPos =
 		sf::Vector2f(windows[0].getPosition()) +
@@ -240,10 +241,11 @@ int main() {
 		float dt = std::min(clock.restart().asSeconds(), 0.05f);
 
 		sf::Vector2f move(0.f, 0.f);
-		if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::A)) move.x -= 1.f;
-		if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::D)) move.x += 1.f;
-		if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::W)) move.y -= 1.f;
-		if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::S)) move.y += 1.f;
+		bool tryingToMove = false;
+		if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::A)) { move.x -= 1.f; tryingToMove = true; }
+		if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::D)) { move.x += 1.f; tryingToMove = true; }
+		if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::W)) { move.y -= 1.f; tryingToMove = true; }
+		if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::S)) { move.y += 1.f; tryingToMove = true; }
 
 		sf::Vector2f delta = move * speed * dt;
 
@@ -278,6 +280,10 @@ int main() {
 
 		if (delta.x != 0.f) tryMove({ playerPos.x + delta.x, playerPos.y }, { move.x, 0.f });
 		if (delta.y != 0.f) tryMove({ playerPos.x, playerPos.y + delta.y }, { 0.f, move.y });
+
+		if (tryingToMove && currentWindow && currentWindow->isOpen() && !currentWindow->hasFocus()) {
+			currentWindow->requestFocus();
+		}
 
 		// Render
 		player.setPosition(playerPos);
