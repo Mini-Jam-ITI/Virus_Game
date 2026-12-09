@@ -412,15 +412,20 @@ void SpawnPlayerInWindow0(
 }
 
 int main() {
-	auto windows = createRandomWindows(
-		4,
-		{ "AntiVirus 1", "AntiVirus 2", "AntiVirus 3", "AntiVirus 4" },
-		{ 500u, 500u }
+	// Borderless fullscreen main window so AntiVirus windows can pop up cleanly on top
+	sf::RenderWindow mainWindow(
+		sf::VideoMode::getDesktopMode(),
+		"Virus Game",
+		sf::Style::None
 	);
+	mainWindow.setPosition({ 0, 0 });
+	mainWindow.setFramerateLimit(60);
 
+	std::vector<sf::RenderWindow> windows;
 	sf::RenderWindow* currentWindow = nullptr;
 	sf::Vector2i lastWindowPos(0, 0);
 	bool allowWindowSwitch = false;
+	bool level1Opened = false;
 
 	sf::Vector2f playerSize(80.f, 70.f);
 	Player player({ 0.f, 0.f }, playerSize, 300.f);
@@ -428,27 +433,68 @@ int main() {
 		cerr << "Failed to load player texture: Art/Characters/hero.png" << endl;
 	}
 
-	SpawnPlayerInWindow0(windows, player, currentWindow, lastWindowPos, allowWindowSwitch);
-
 	LevelAssets currentLevel;
-	LoadLevel(currentLevel, "Art/Levels/E Drive/Level 1/", windows.size());
+
+	auto openLevel1Windows = [&]() {
+		if (level1Opened) return;
+		level1Opened = true;
+
+		windows = createRandomWindows(
+			4,
+			{ "AntiVirus 1", "AntiVirus 2", "AntiVirus 3", "AntiVirus 4" },
+			{ 500u, 500u }
+		);
+		for (sf::RenderWindow& win : windows) {
+			SetWindowOwner(win, mainWindow);
+		}
+
+		LoadLevel(currentLevel, "Art/Levels/E Drive/Level 1/", windows.size());
+		SpawnPlayerInWindow0(windows, player, currentWindow, lastWindowPos, allowWindowSwitch);
+	};
 
 	sf::Clock clock;
 
-	windows[0].setFramerateLimit(60);
-	while (true) {
-		bool anyOpen = false;
+	while (mainWindow.isOpen()) {
+		// Poll main fullscreen window events
+		while (const auto event = mainWindow.pollEvent()) {
+			if (event->is<sf::Event::Closed>()) {
+				mainWindow.close();
+			}
+			else if (const auto* keyPressed = event->getIf<sf::Event::KeyPressed>()) {
+				if (keyPressed->code == sf::Keyboard::Key::Escape) {
+					mainWindow.close();
+				}
+				else if (keyPressed->code == sf::Keyboard::Key::Y) {
+					openLevel1Windows();
+				}
+			}
+		}
+
+		// Poll AntiVirus windows events
 		for (sf::RenderWindow& win : windows) {
 			if (!win.isOpen()) continue;
-			anyOpen = true;
 
 			while (const auto event = win.pollEvent()) {
 				if (event->is<sf::Event::Closed>()) {
 					win.close();
 				}
+				else if (const auto* keyPressed = event->getIf<sf::Event::KeyPressed>()) {
+					if (keyPressed->code == sf::Keyboard::Key::Escape) {
+						mainWindow.close();
+					}
+				}
 			}
 		}
-		if (!anyOpen) break;
+
+		if (!mainWindow.isOpen()) break;
+
+		float dt = std::min(clock.restart().asSeconds(), 0.05f);
+
+		// Render main fullscreen window
+		mainWindow.clear(sf::Color(20, 20, 30));
+		mainWindow.display();
+
+		if (!level1Opened) continue;
 
 		// If the user drags the current window, keep the player moving with it
 		if (currentWindow && currentWindow->isOpen()) {
@@ -460,8 +506,6 @@ int main() {
 		}
 
 		// Update
-		float dt = std::min(clock.restart().asSeconds(), 0.05f);
-
 		float horiz = player.getHorizontalInput();
 		if (horiz > 0.f) player.setFacingRight(true);
 		else if (horiz < 0.f) player.setFacingRight(false);
@@ -587,7 +631,13 @@ int main() {
 			currentWindow->requestFocus();
 		}
 
-		// Render
+		// Render AntiVirus windows
 		RenderLevel(windows, currentLevel, currentWindow, player);
+	}
+
+	for (sf::RenderWindow& win : windows) {
+		if (win.isOpen()) {
+			win.close();
+		}
 	}
 }

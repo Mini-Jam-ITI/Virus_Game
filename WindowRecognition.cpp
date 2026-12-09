@@ -88,3 +88,16 @@ void SetLockedWindow(sf::RenderWindow* window) {
     (void)window;
 #endif
 }
+
+void SetWindowOwner(sf::RenderWindow& popup, sf::RenderWindow& owner) {
+#ifdef _WIN32
+    HWND popupHwnd = popup.getNativeHandle();
+    HWND ownerHwnd = owner.getNativeHandle();
+    if (popupHwnd && ownerHwnd) {
+        SetWindowLongPtrW(popupHwnd, GWLP_HWNDPARENT, reinterpret_cast<LONG_PTR>(ownerHwnd));
+    }
+#else
+    (void)popup;
+    (void)owner;
+#endif
+}
