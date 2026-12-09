@@ -456,27 +456,51 @@ int main() {
 	sf::RectangleShape thisPcBg(mainSize);
 	thisPcBg.setTexture(&thisPcTex, true);
 
-	float uiScale = mainSize.x / 1755.f;
-	sf::Sprite driveSprite(driveNormalTex);
-	sf::Vector2f normalSize(driveNormalTex.getSize());
-	driveSprite.setOrigin(normalSize * 0.5f);
-	driveSprite.setScale({ uiScale, uiScale });
-	driveSprite.setPosition({
-		mainSize.x * 0.18f + (normalSize.x * uiScale) * 0.5f,
-		mainSize.y * 0.19f + (normalSize.y * uiScale) * 0.5f
-	});
+	struct DriveIcon {
+		sf::Sprite sprite;
+		HoverDetector hover;
+		ClickDetector click;
+		bool clickable = false;
 
-	HoverDetector driveHover;
-	if (!driveHover.loadHoverPng(desktopDir + "driver 1 hoverd.png")) {
-		cerr << "Failed to load: " << desktopDir << "driver 1 hoverd.png" << endl;
+		explicit DriveIcon(const sf::Texture& tex)
+			: sprite(tex), click(sf::Mouse::Button::Left) {}
+	};
+
+	float uiScale = mainSize.x / 1755.f;
+	sf::Vector2f normalSize(driveNormalTex.getSize());
+	float startX = mainSize.x * 0.18f + (normalSize.x * uiScale) * 0.5f;
+	float rowY = mainSize.y * 0.19f + (normalSize.y * uiScale) * 0.5f;
+	float spacingX = 370.f * uiScale; // wider than hovered width (319px) so icons never overlap
+
+	// 0 = C:, 1 = D:, 2 = E:
+	std::array<DriveIcon, 3> drives = {
+		DriveIcon(driveNormalTex),
+		DriveIcon(driveNormalTex),
+		DriveIcon(driveNormalTex)
+	};
+
+	for (std::size_t i = 0; i < drives.size(); ++i) {
+		drives[i].sprite.setOrigin(normalSize * 0.5f);
+		drives[i].sprite.setScale({ uiScale, uiScale });
+		drives[i].sprite.setPosition({ startX + static_cast<float>(i) * spacingX, rowY });
+
+		if (!drives[i].hover.loadHoverPng(desktopDir + "driver 1 hoverd.png")) {
+			cerr << "Failed to load: " << desktopDir << "driver 1 hoverd.png" << endl;
+		}
 	}
+
+	auto resetAllDriveHovers = [&]() {
+		for (DriveIcon& drive : drives) {
+			drive.hover.resetSwap(drive.sprite, driveNormalTex, true);
+			drive.sprite.setOrigin(sf::Vector2f(drive.sprite.getTexture().getSize()) * 0.5f);
+		}
+	};
 
 	auto openLevel1Windows = [&]() {
 		if (level1Opened) return;
 		level1Opened = true;
 
-		driveHover.resetSwap(driveSprite, driveNormalTex, true);
-		driveSprite.setOrigin(sf::Vector2f(driveSprite.getTexture().getSize()) * 0.5f);
+		resetAllDriveHovers();
 
 		windows = createRandomWindows(
 			4,
@@ -491,8 +515,11 @@ int main() {
 		SpawnPlayerInWindow0(windows, player, currentWindow, lastWindowPos, allowWindowSwitch);
 	};
 
-	ClickDetector driveClick(sf::Mouse::Button::Left);
-	driveClick.setOnClick(openLevel1Windows);
+	// C: (0) and D: (1) can be hovered only for now; E: (2) opens Level 1
+	drives[0].clickable = false;
+	drives[1].clickable = false;
+	drives[2].clickable = true;
+	drives[2].click.setOnClick(openLevel1Windows);
 
 	sf::Clock clock;
 
@@ -503,8 +530,7 @@ int main() {
 				mainWindow.close();
 			}
 			else if (event->is<sf::Event::MouseLeft>()) {
-				driveHover.resetSwap(driveSprite, driveNormalTex, true);
-				driveSprite.setOrigin(sf::Vector2f(driveSprite.getTexture().getSize()) * 0.5f);
+				resetAllDriveHovers();
 			}
 			else if (const auto* keyPressed = event->getIf<sf::Event::KeyPressed>()) {
 				if (keyPressed->code == sf::Keyboard::Key::Escape) {
@@ -513,7 +539,11 @@ int main() {
 			}
 
 			if (!level1Opened) {
-				driveClick.handleEvent(*event, driveSprite, mainWindow);
+				for (DriveIcon& drive : drives) {
+					if (drive.clickable) {
+						drive.click.handleEvent(*event, drive.sprite, mainWindow);
+					}
+				}
 			}
 		}
 
@@ -539,14 +569,18 @@ int main() {
 
 		// Update hover state on main fullscreen window
 		if (!level1Opened) {
-			driveHover.updateSwap(driveSprite, driveNormalTex, mainWindow, true);
-			driveSprite.setOrigin(sf::Vector2f(driveSprite.getTexture().getSize()) * 0.5f);
+			for (DriveIcon& drive : drives) {
+				drive.hover.updateSwap(drive.sprite, driveNormalTex, mainWindow, true);
+				drive.sprite.setOrigin(sf::Vector2f(drive.sprite.getTexture().getSize()) * 0.5f);
+			}
 		}
 
 		// Render main fullscreen window
 		mainWindow.clear(sf::Color(20, 20, 30));
 		mainWindow.draw(thisPcBg);
-		mainWindow.draw(driveSprite);
+		for (const DriveIcon& drive : drives) {
+			mainWindow.draw(drive.sprite);
+		}
 		mainWindow.display();
 
 		if (!level1Opened) continue;
