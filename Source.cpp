@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "WindowRecognition.h"
+#include "Window.h"
 
 using namespace sf;
 using namespace std;
@@ -192,29 +193,109 @@ bool CircleAABB(Vec2 c, float r, const AABB& b) {
 	};
 	return (closest - c).LengthSq() <= r * r;
 }
+//__________________________________________________________________________________________________
 
 int main() {
-	RenderWindow* window = new RenderWindow(VideoMode({ 900, 900 }), "Custom Physics Engine");
-	window->setFramerateLimit(60);
+	auto windows = createRandomWindows(3, { "AntiVirus 1", "AntiVirus 2", "AntiVirus 3" }, { 500u, 500u });
+	sf::RenderWindow* currentWindow = &windows[0];
 
+	sf::Vector2f playerPos =
+		sf::Vector2f(windows[0].getPosition()) +
+		sf::Vector2f(windows[0].getSize()) * 0.5f;
 
-	while (window->isOpen()) {
-		while (const optional event = window->pollEvent()) {
-			if (event->is<Event::Closed>()) {
-				window->close();
+	sf::CircleShape player(15.f);
+	player.setOrigin({ 15.f, 15.f });
+	player.setFillColor(sf::Color::Green);
+
+	float speed = 300.f;
+	sf::Vector2i lastWindowPos = currentWindow->getPosition();
+
+	sf::Clock clock;
+
+	windows[0].setFramerateLimit(60);
+	while (true) {
+		bool anyOpen = false;
+		for (sf::RenderWindow& win : windows) {
+			if (!win.isOpen()) continue;
+			anyOpen = true;
+
+			while (const auto event = win.pollEvent()) {
+				if (event->is<sf::Event::Closed>()) {
+					win.close();
+				}
+			}
+		}
+		if (!anyOpen) break;
+
+		// If the user drags the current window, keep the player moving with it
+		if (currentWindow && currentWindow->isOpen()) {
+			sf::Vector2i winPos = currentWindow->getPosition();
+			if (winPos != lastWindowPos) {
+				playerPos += sf::Vector2f(winPos - lastWindowPos);
+				lastWindowPos = winPos;
 			}
 		}
 
-		//Update
+		// Update
+		float dt = std::min(clock.restart().asSeconds(), 0.05f);
 
+		sf::Vector2f move(0.f, 0.f);
+		if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::A)) move.x -= 1.f;
+		if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::D)) move.x += 1.f;
+		if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::W)) move.y -= 1.f;
+		if (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::S)) move.y += 1.f;
 
+		sf::Vector2f delta = move * speed * dt;
+
+		auto tryMove = [&](sf::Vector2f nextPos, sf::Vector2f dir) {
+			if (!currentWindow || !currentWindow->isOpen()) return;
+
+			sf::FloatRect curBounds(
+				sf::Vector2f(currentWindow->getPosition()),
+				sf::Vector2f(currentWindow->getSize())
+			);
+
+			if (curBounds.contains(nextPos)) {
+				playerPos = nextPos;
+				return;
+			}
+
+			sf::Vector2f probe = nextPos + dir * 40.f;
+			sf::RenderWindow* nextWin = GetCurrentWindow(windows, nextPos);
+			if (!nextWin) {
+				nextWin = GetCurrentWindow(windows, probe);
+			}
+
+			if (nextWin && nextWin != currentWindow) {
+				currentWindow = nextWin;
+				lastWindowPos = currentWindow->getPosition();
+				sf::Vector2f nPos(nextWin->getPosition());
+				sf::Vector2f nSize(nextWin->getSize());
+				playerPos.x = std::clamp(nextPos.x, nPos.x + 1.f, nPos.x + nSize.x - 1.f);
+				playerPos.y = std::clamp(nextPos.y, nPos.y + 1.f, nPos.y + nSize.y - 1.f);
+			}
+		};
+
+		if (delta.x != 0.f) tryMove({ playerPos.x + delta.x, playerPos.y }, { move.x, 0.f });
+		if (delta.y != 0.f) tryMove({ playerPos.x, playerPos.y + delta.y }, { 0.f, move.y });
 
 		// Render
-		window->clear(Color(30, 30, 30));
+		player.setPosition(playerPos);
 
+		for (sf::RenderWindow& win : windows) {
+			if (!win.isOpen()) continue;
 
-		window->display();
+			sf::FloatRect desktopRect(
+				sf::Vector2f(win.getPosition()),
+				sf::Vector2f(win.getSize())
+			);
+			win.setView(sf::View(desktopRect));
+
+			win.clear(sf::Color(30, 30, 30));
+			if (&win == currentWindow) {
+				win.draw(player);
+			}
+			win.display();
+		}
 	}
-
-	delete window;
 }
