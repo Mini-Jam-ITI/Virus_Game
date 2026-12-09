@@ -5,6 +5,14 @@
     {
       "AbsoluteMoniker": "D:0:0:{38BD92EB-2766-4E02-95AB-7E2FC4826311}|Virus_Game.vcxproj|E:\\source\\repos\\Virus_Game\\Source.cpp||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}",
       "RelativeMoniker": "D:0:0:{38BD92EB-2766-4E02-95AB-7E2FC4826311}|Virus_Game.vcxproj|solutionrelative:Source.cpp||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{38BD92EB-2766-4E02-95AB-7E2FC4826311}|Virus_Game.vcxproj|E:\\source\\repos\\Virus_Game\\WindowRecognition.cpp||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}",
+      "RelativeMoniker": "D:0:0:{38BD92EB-2766-4E02-95AB-7E2FC4826311}|Virus_Game.vcxproj|solutionrelative:WindowRecognition.cpp||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{38BD92EB-2766-4E02-95AB-7E2FC4826311}|Virus_Game.vcxproj|E:\\source\\repos\\Virus_Game\\WindowRecognition.h||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}",
+      "RelativeMoniker": "D:0:0:{38BD92EB-2766-4E02-95AB-7E2FC4826311}|Virus_Game.vcxproj|solutionrelative:WindowRecognition.h||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}"
     }
   ],
   "DocumentGroupContainers": [
@@ -14,7 +22,7 @@
       "DocumentGroups": [
         {
           "DockedWidth": 200,
-          "SelectedChildIndex": 2,
+          "SelectedChildIndex": 4,
           "Children": [
             {
               "$type": "Bookmark",
@@ -26,13 +34,39 @@
             },
             {
               "$type": "Document",
+              "DocumentIndex": 1,
+              "Title": "WindowRecognition.cpp",
+              "DocumentMoniker": "E:\\source\\repos\\Virus_Game\\WindowRecognition.cpp",
+              "RelativeDocumentMoniker": "WindowRecognition.cpp",
+              "ToolTip": "E:\\source\\repos\\Virus_Game\\WindowRecognition.cpp",
+              "RelativeToolTip": "WindowRecognition.cpp",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAASAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000677|",
+              "WhenOpened": "2026-12-09T13:50:38.944Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 2,
+              "Title": "WindowRecognition.h",
+              "DocumentMoniker": "E:\\source\\repos\\Virus_Game\\WindowRecognition.h",
+              "RelativeDocumentMoniker": "WindowRecognition.h",
+              "ToolTip": "E:\\source\\repos\\Virus_Game\\WindowRecognition.h",
+              "RelativeToolTip": "WindowRecognition.h",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAUAAABoAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000680|",
+              "WhenOpened": "2026-12-09T13:49:34.315Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
               "DocumentIndex": 0,
               "Title": "Source.cpp",
               "DocumentMoniker": "E:\\source\\repos\\Virus_Game\\Source.cpp",
               "RelativeDocumentMoniker": "Source.cpp",
               "ToolTip": "E:\\source\\repos\\Virus_Game\\Source.cpp",
               "RelativeToolTip": "Source.cpp",
-              "ViewState": "AgIAAIoAAAAAAAAAAAAAANkAAAABAAAAAAAAAA==",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAUAAAAeAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000677|",
               "WhenOpened": "2026-12-09T12:22:41.232Z",
               "EditorCaption": ""

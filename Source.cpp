@@ -3,6 +3,8 @@
 #include <math.h>
 #include <cmath>
 
+#include "WindowRecognition.h"
+
 using namespace sf;
 using namespace std;
 
