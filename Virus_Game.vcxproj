@@ -136,6 +136,8 @@
     <ClCompile Include="WindowRecognition.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="ClickDetector.hpp" />
+    <ClInclude Include="HoverDetector.hpp" />
     <ClInclude Include="Player.h" />
     <ClInclude Include="Window.h" />
     <ClInclude Include="WindowRecognition.h" />

@@ -7,6 +7,8 @@
 #include "WindowRecognition.h"
 #include "Window.h"
 #include "Player.h"
+#include "ClickDetector.hpp"
+#include "HoverDetector.hpp"
 
 using namespace sf;
 using namespace std;
@@ -435,9 +437,46 @@ int main() {
 
 	LevelAssets currentLevel;
 
+	// Desktop "This PC" background and clickable drive icon
+	const std::string desktopDir = "Art/Desktop/This PC/";
+
+	sf::Texture thisPcTex;
+	if (!thisPcTex.loadFromFile(desktopDir + "this pc.png")) {
+		cerr << "Failed to load: " << desktopDir << "this pc.png" << endl;
+	}
+	thisPcTex.setSmooth(true);
+
+	sf::Texture driveNormalTex;
+	if (!driveNormalTex.loadFromFile(desktopDir + "driver 1.png")) {
+		cerr << "Failed to load: " << desktopDir << "driver 1.png" << endl;
+	}
+	driveNormalTex.setSmooth(true);
+
+	sf::Vector2f mainSize(mainWindow.getSize());
+	sf::RectangleShape thisPcBg(mainSize);
+	thisPcBg.setTexture(&thisPcTex, true);
+
+	float uiScale = mainSize.x / 1755.f;
+	sf::Sprite driveSprite(driveNormalTex);
+	sf::Vector2f normalSize(driveNormalTex.getSize());
+	driveSprite.setOrigin(normalSize * 0.5f);
+	driveSprite.setScale({ uiScale, uiScale });
+	driveSprite.setPosition({
+		mainSize.x * 0.18f + (normalSize.x * uiScale) * 0.5f,
+		mainSize.y * 0.19f + (normalSize.y * uiScale) * 0.5f
+	});
+
+	HoverDetector driveHover;
+	if (!driveHover.loadHoverPng(desktopDir + "driver 1 hoverd.png")) {
+		cerr << "Failed to load: " << desktopDir << "driver 1 hoverd.png" << endl;
+	}
+
 	auto openLevel1Windows = [&]() {
 		if (level1Opened) return;
 		level1Opened = true;
+
+		driveHover.resetSwap(driveSprite, driveNormalTex, true);
+		driveSprite.setOrigin(sf::Vector2f(driveSprite.getTexture().getSize()) * 0.5f);
 
 		windows = createRandomWindows(
 			4,
@@ -452,6 +491,9 @@ int main() {
 		SpawnPlayerInWindow0(windows, player, currentWindow, lastWindowPos, allowWindowSwitch);
 	};
 
+	ClickDetector driveClick(sf::Mouse::Button::Left);
+	driveClick.setOnClick(openLevel1Windows);
+
 	sf::Clock clock;
 
 	while (mainWindow.isOpen()) {
@@ -460,13 +502,18 @@ int main() {
 			if (event->is<sf::Event::Closed>()) {
 				mainWindow.close();
 			}
+			else if (event->is<sf::Event::MouseLeft>()) {
+				driveHover.resetSwap(driveSprite, driveNormalTex, true);
+				driveSprite.setOrigin(sf::Vector2f(driveSprite.getTexture().getSize()) * 0.5f);
+			}
 			else if (const auto* keyPressed = event->getIf<sf::Event::KeyPressed>()) {
 				if (keyPressed->code == sf::Keyboard::Key::Escape) {
 					mainWindow.close();
 				}
-				else if (keyPressed->code == sf::Keyboard::Key::Y) {
-					openLevel1Windows();
-				}
+			}
+
+			if (!level1Opened) {
+				driveClick.handleEvent(*event, driveSprite, mainWindow);
 			}
 		}
 
@@ -490,8 +537,16 @@ int main() {
 
 		float dt = std::min(clock.restart().asSeconds(), 0.05f);
 
+		// Update hover state on main fullscreen window
+		if (!level1Opened) {
+			driveHover.updateSwap(driveSprite, driveNormalTex, mainWindow, true);
+			driveSprite.setOrigin(sf::Vector2f(driveSprite.getTexture().getSize()) * 0.5f);
+		}
+
 		// Render main fullscreen window
 		mainWindow.clear(sf::Color(20, 20, 30));
+		mainWindow.draw(thisPcBg);
+		mainWindow.draw(driveSprite);
 		mainWindow.display();
 
 		if (!level1Opened) continue;
