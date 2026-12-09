@@ -8,41 +8,50 @@
 
 
 #include "Window.h"
+#include <cstdlib>
+#include <ctime>
+#include <algorithm>
+#include <stdexcept>
+
 std::vector<sf::RenderWindow> createRandomWindows(
     std::size_t count,
     const std::vector<std::string>& texts,
+                                                  
+    const sf::RenderWindow& parent,
     sf::Vector2u windowSize)
 {
     if (texts.size() != count)
         throw std::invalid_argument("texts.size() must equal count");
 
+    static bool seeded = false;
+    if (!seeded) {
+        std::srand(static_cast<unsigned int>(std::time(nullptr)));
+        seeded = true;
+    }
+
     std::vector<sf::RenderWindow> windows;
     windows.reserve(count);
 
-    std::mt19937 rng(std::random_device{}());
+    // Parent's screen position + client size = the "allowed area" for children.
+    const sf::Vector2i origin = parent.getPosition();   // screen coords
+    const sf::Vector2u area   = parent.getSize();       // client size
 
-    const sf::Vector2u desktop = sf::VideoMode::getDesktopMode().size;
+    const int maxX = std::max(0, static_cast<int>(area.x) - static_cast<int>(windowSize.x));
+    const int maxY = std::max(0, static_cast<int>(area.y) - static_cast<int>(windowSize.y));
 
-    const int maxX = std::max(
-        0,
-        static_cast<int>(desktop.x) - static_cast<int>(windowSize.x));
+    for (std::size_t i = 0; i < count; ++i) {
+        const int offX = (maxX > 0) ? (std::rand() % (maxX + 1)) : 0;
+        const int offY = (maxY > 0) ? (std::rand() % (maxY + 1)) : 0;
 
-    const int maxY = std::max(
-        0,
-        static_cast<int>(desktop.y) - static_cast<int>(windowSize.y));
+        windows.emplace_back(
+            sf::VideoMode(windowSize),
+            texts[i],
+            sf::Style::Titlebar | sf::Style::Close);
 
-    std::uniform_int_distribution<int> randomX(0, maxX);
-    std::uniform_int_distribution<int> randomY(0, maxY);
-
-    for (std::size_t i = 0; i < count; ++i)
-    {
-        // SFML 3: RenderWindow is movable, so it works inside std::vector
-        windows.emplace_back(sf::VideoMode(windowSize), texts[i]);
-
-        
-        windows.back().setPosition(
-            {randomX(rng), randomY(rng)});
+        // Screen position = parent's screen position + random offset inside it
+        windows.back().setPosition({origin.x + offX, origin.y + offY});
     }
 
     return windows;
 }
+
