@@ -7,12 +7,12 @@
       "RelativeMoniker": "D:0:0:{38BD92EB-2766-4E02-95AB-7E2FC4826311}|Virus_Game.vcxproj|solutionrelative:Source.cpp||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}"
     },
     {
-      "AbsoluteMoniker": "D:0:0:{38BD92EB-2766-4E02-95AB-7E2FC4826311}|Virus_Game.vcxproj|E:\\source\\repos\\Virus_Game\\Player.h||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}",
-      "RelativeMoniker": "D:0:0:{38BD92EB-2766-4E02-95AB-7E2FC4826311}|Virus_Game.vcxproj|solutionrelative:Player.h||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}"
-    },
-    {
       "AbsoluteMoniker": "D:0:0:{38BD92EB-2766-4E02-95AB-7E2FC4826311}|Virus_Game.vcxproj|E:\\source\\repos\\Virus_Game\\Player.cpp||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}",
       "RelativeMoniker": "D:0:0:{38BD92EB-2766-4E02-95AB-7E2FC4826311}|Virus_Game.vcxproj|solutionrelative:Player.cpp||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{38BD92EB-2766-4E02-95AB-7E2FC4826311}|Virus_Game.vcxproj|E:\\source\\repos\\Virus_Game\\Player.h||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}",
+      "RelativeMoniker": "D:0:0:{38BD92EB-2766-4E02-95AB-7E2FC4826311}|Virus_Game.vcxproj|solutionrelative:Player.h||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}"
     },
     {
       "AbsoluteMoniker": "D:0:0:{38BD92EB-2766-4E02-95AB-7E2FC4826311}|Virus_Game.vcxproj|E:\\source\\repos\\Virus_Game\\Window.cpp||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}",
@@ -50,26 +50,26 @@
             },
             {
               "$type": "Document",
-              "DocumentIndex": 2,
+              "DocumentIndex": 1,
               "Title": "Player.cpp",
               "DocumentMoniker": "E:\\source\\repos\\Virus_Game\\Player.cpp",
               "RelativeDocumentMoniker": "Player.cpp",
               "ToolTip": "E:\\source\\repos\\Virus_Game\\Player.cpp",
               "RelativeToolTip": "Player.cpp",
-              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+              "ViewState": "AgIAAHQAAAAAAAAAAAAYwHsAAAABAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000677|",
               "WhenOpened": "2026-12-09T17:32:36.433Z",
               "EditorCaption": ""
             },
             {
               "$type": "Document",
-              "DocumentIndex": 1,
+              "DocumentIndex": 2,
               "Title": "Player.h",
               "DocumentMoniker": "E:\\source\\repos\\Virus_Game\\Player.h",
               "RelativeDocumentMoniker": "Player.h",
               "ToolTip": "E:\\source\\repos\\Virus_Game\\Player.h",
               "RelativeToolTip": "Player.h",
-              "ViewState": "AgIAABwAAAAAAAAAAAAmwCUAAAASAAAAAAAAAA==",
+              "ViewState": "AgIAABAAAAAAAAAAAAAgwBQAAAAlAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000680|",
               "WhenOpened": "2026-12-09T17:32:22.385Z",
               "EditorCaption": ""
@@ -130,7 +130,7 @@
               "RelativeDocumentMoniker": "Source.cpp",
               "ToolTip": "E:\\source\\repos\\Virus_Game\\Source.cpp",
               "RelativeToolTip": "Source.cpp",
-              "ViewState": "AgIAAJIBAAAAAAAAAAAgwIgBAAAAAAAAAAAAAA==",
+              "ViewState": "AgIAAIoBAAAAAAAAAAAkwJoBAAAbAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000677|",
               "WhenOpened": "2026-12-09T12:22:41.232Z",
               "EditorCaption": ""

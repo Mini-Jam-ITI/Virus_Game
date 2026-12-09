@@ -38,9 +38,14 @@ std::vector<sf::RenderWindow> createRandomWindows(
     {
         windows.emplace_back(sf::VideoMode(windowSize), texts[i]);
 
-        
-        windows.back().setPosition(
-            {randomX(rng), randomY(rng)});
+        if (i == 0)
+        {
+            windows.back().setPosition({0, 0});
+        }
+        else
+        {
+            windows.back().setPosition({randomX(rng), randomY(rng)});
+        }
     }
 
     return windows;

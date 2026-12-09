@@ -200,7 +200,46 @@ bool CircleAABB(Vec2 c, float r, const AABB& b) {
 struct LevelAssets {
 	sf::Texture bgTexture;
 	std::vector<sf::Texture> levelTextures;
+	std::vector<sf::Image> levelImages;
+	std::vector<sf::Texture> levelHitboxOutlines;
 };
+
+sf::Image BuildHitboxOutline(const sf::Image& src, unsigned int thickness = 2) {
+	sf::Vector2u size = src.getSize();
+	sf::Image outline(size, sf::Color::Transparent);
+	if (size.x == 0 || size.y == 0) return outline;
+
+	auto isSolid = [&](int x, int y) {
+		if (x < 0 || y < 0 || x >= static_cast<int>(size.x) || y >= static_cast<int>(size.y)) {
+			return false;
+		}
+		return src.getPixel({ static_cast<unsigned int>(x), static_cast<unsigned int>(y) }).a > 128;
+	};
+
+	const int t = static_cast<int>(thickness);
+	for (unsigned int y = 0; y < size.y; ++y) {
+		for (unsigned int x = 0; x < size.x; ++x) {
+			if (!isSolid(static_cast<int>(x), static_cast<int>(y))) continue;
+
+			bool onEdge = false;
+			for (int dy = -t; dy <= t && !onEdge; ++dy) {
+				for (int dx = -t; dx <= t; ++dx) {
+					if (dx == 0 && dy == 0) continue;
+					if (!isSolid(static_cast<int>(x) + dx, static_cast<int>(y) + dy)) {
+						onEdge = true;
+						break;
+					}
+				}
+			}
+
+			if (onEdge) {
+				outline.setPixel({ x, y }, sf::Color::Red);
+			}
+		}
+	}
+
+	return outline;
+}
 
 void LoadLevel(LevelAssets& level, const std::string& levelDir, std::size_t windowCount) {
 	if (!level.bgTexture.loadFromFile(levelDir + "bg.png")) {
@@ -208,14 +247,79 @@ void LoadLevel(LevelAssets& level, const std::string& levelDir, std::size_t wind
 	}
 	level.bgTexture.setSmooth(true);
 
+	level.levelImages.resize(windowCount);
 	level.levelTextures.resize(windowCount);
+	level.levelHitboxOutlines.resize(windowCount);
 	for (std::size_t i = 0; i < windowCount; ++i) {
 		std::string path = levelDir + std::to_string(i + 1) + ".png";
-		if (!level.levelTextures[i].loadFromFile(path)) {
+		if (!level.levelImages[i].loadFromFile(path)) {
 			cerr << "Failed to load: " << path << endl;
+			continue;
+		}
+		if (!level.levelTextures[i].loadFromImage(level.levelImages[i])) {
+			cerr << "Failed to create texture from: " << path << endl;
 		}
 		level.levelTextures[i].setSmooth(true);
+
+		sf::Image outlineImg = BuildHitboxOutline(level.levelImages[i], 2);
+		if (!level.levelHitboxOutlines[i].loadFromImage(outlineImg)) {
+			cerr << "Failed to create hitbox outline for: " << path << endl;
+		}
 	}
+}
+
+bool HitsLevelSolid(
+	const sf::RenderWindow& win,
+	std::size_t winIndex,
+	const LevelAssets& level,
+	const sf::FloatRect& desktopHitbox)
+{
+	if (winIndex >= level.levelImages.size()) return false;
+
+	const sf::Image& img = level.levelImages[winIndex];
+	sf::Vector2u texSize = img.getSize();
+	if (texSize.x == 0 || texSize.y == 0) return false;
+
+	sf::Vector2f winPos(win.getPosition());
+	sf::Vector2f winSize(win.getSize());
+
+	float scale = winSize.x / static_cast<float>(texSize.x);
+	float drawHeight = static_cast<float>(texSize.y) * scale;
+	float imgTopLocalY = winSize.y - drawHeight;
+
+	float left = desktopHitbox.position.x - winPos.x;
+	float top = desktopHitbox.position.y - winPos.y;
+	float right = left + desktopHitbox.size.x;
+	float bottom = top + desktopHitbox.size.y;
+
+	int x0 = std::max(0, static_cast<int>(std::floor(left / scale)));
+	int x1 = std::min(static_cast<int>(texSize.x) - 1, static_cast<int>(std::floor(right / scale)));
+	int y0 = std::max(0, static_cast<int>(std::floor((top - imgTopLocalY) / scale)));
+	int y1 = std::min(static_cast<int>(texSize.y) - 1, static_cast<int>(std::floor((bottom - imgTopLocalY) /
+		scale)));
+
+	if (x0 > x1 || y0 > y1) return false;
+
+	for (int y = y0; y <= y1; y += 2) {
+		for (int x = x0; x <= x1; x += 2) {
+			if (img.getPixel({ static_cast<unsigned int>(x), static_cast<unsigned int>(y) }).a > 128) {
+				return true;
+			}
+		}
+	}
+	
+	for (int x = x0; x <= x1; x += 2) {
+		if (img.getPixel({ static_cast<unsigned int>(x), static_cast<unsigned int>(y1) }).a > 128) {
+			return true;
+		}
+	}
+	for (int y = y0; y <= y1; y += 2) {
+		if (img.getPixel({ static_cast<unsigned int>(x1), static_cast<unsigned int>(y) }).a > 128) {
+			return true;
+		}
+	}
+
+	return false;
 }
 
 void RenderLevel(
@@ -247,6 +351,13 @@ void RenderLevel(
 				levelRect.setTexture(&level.levelTextures[i], true);
 				levelRect.setPosition({ 0.f, winSize.y - drawHeight });
 				win.draw(levelRect);
+
+				if (i < level.levelHitboxOutlines.size() && level.levelHitboxOutlines[i].getSize().x > 0) {
+					sf::RectangleShape outlineRect({ winSize.x, drawHeight });
+					outlineRect.setTexture(&level.levelHitboxOutlines[i], true);
+					outlineRect.setPosition({ 0.f, winSize.y - drawHeight });
+					win.draw(outlineRect);
+				}
 			}
 		}
 
@@ -258,6 +369,14 @@ void RenderLevel(
 
 		if (&win == currentWindow) {
 			player.draw(win);
+
+			sf::FloatRect hb = player.getHitbox();
+			sf::RectangleShape playerHitboxOutline(hb.size);
+			playerHitboxOutline.setPosition(hb.position);
+			playerHitboxOutline.setFillColor(sf::Color::Transparent);
+			playerHitboxOutline.setOutlineColor(sf::Color::Red);
+			playerHitboxOutline.setOutlineThickness(2.f);
+			win.draw(playerHitboxOutline);
 		}
 		win.display();
 	}
@@ -284,12 +403,12 @@ void SpawnPlayerInWindow0(
 
 	sf::Vector2f spawnPos(
 		winPos.x + (winSize.x - playerSize.x) * 0.5f,
-		winPos.y + winSize.y - playerSize.y
+		winPos.y + 80.f
 	);
 
 	player.setPosition(spawnPos);
 	player.setVelocityY(0.f);
-	player.setGrounded(true);
+	player.setGrounded(false);
 }
 
 int main() {
@@ -358,6 +477,8 @@ int main() {
 		auto tryMove = [&](sf::Vector2f nextPos, sf::Vector2f axisDir) {
 			if (!currentWindow || !currentWindow->isOpen()) return;
 
+			std::size_t curIndex = static_cast<std::size_t>(currentWindow - windows.data());
+			sf::Vector2f startPos = player.getPosition();
 			sf::Vector2f size = player.getSize();
 			sf::Vector2f curPos(currentWindow->getPosition());
 			sf::Vector2f curSize(currentWindow->getSize());
@@ -367,15 +488,39 @@ int main() {
 			float minY = curPos.y;
 			float maxY = curPos.y + curSize.y - size.y;
 
+			// 1. Moving inside the current window
 			if (nextPos.x >= minX && nextPos.x <= maxX &&
 				nextPos.y >= minY && nextPos.y <= maxY) {
-				player.setPosition(nextPos);
-				if (axisDir.y != 0.f) {
-					player.setGrounded(false);
+				if (!HitsLevelSolid(*currentWindow, curIndex, currentLevel, player.getHitboxAt(nextPos))) {
+					player.setPosition(nextPos);
+					if (axisDir.y != 0.f) {
+						player.setGrounded(false);
+					}
+				}
+				else {
+					float dist = std::abs(axisDir.x != 0.f ? (nextPos.x - startPos.x) : (nextPos.y - startPos.y));
+					sf::Vector2f bestPos = startPos;
+					for (int s = 1; s <= static_cast<int>(std::ceil(dist)); ++s) {
+						sf::Vector2f testPos = startPos + axisDir * static_cast<float>(s);
+						if (HitsLevelSolid(*currentWindow, curIndex, currentLevel, player.getHitboxAt(testPos))) {
+							break;
+						}
+						bestPos = testPos;
+					}
+					player.setPosition(bestPos);
+
+					if (axisDir.y > 0.f) {
+						player.setVelocityY(0.f);
+						player.setGrounded(true);
+					}
+					else if (axisDir.y < 0.f) {
+						player.setVelocityY(0.f);
+					}
 				}
 				return;
 			}
 
+			// 2. Trying to cross out of the current window into a neighboring window
 			sf::Vector2f nextCenter = nextPos + size * 0.5f;
 			sf::Vector2f edgePoint = nextCenter + sf::Vector2f(
 				axisDir.x * (size.x * 0.5f + 2.f),
@@ -392,31 +537,40 @@ int main() {
 			}
 
 			if (allowWindowSwitch && nextWin && nextWin != currentWindow) {
-				currentWindow = nextWin;
-				SetLockedWindow(currentWindow);
-				lastWindowPos = currentWindow->getPosition();
+				std::size_t nextIndex = static_cast<std::size_t>(nextWin - windows.data());
 				sf::Vector2f nPos(nextWin->getPosition());
 				sf::Vector2f nSize(nextWin->getSize());
-				player.setPosition({
+				sf::Vector2f clampedNext(
 					std::clamp(nextPos.x, nPos.x, nPos.x + nSize.x - size.x),
 					std::clamp(nextPos.y, nPos.y, nPos.y + nSize.y - size.y)
-				});
-				if (axisDir.y != 0.f) {
-					player.setGrounded(false);
+				);
+
+				if (!HitsLevelSolid(*nextWin, nextIndex, currentLevel, player.getHitboxAt(clampedNext))) {
+					currentWindow = nextWin;
+					SetLockedWindow(currentWindow);
+					lastWindowPos = currentWindow->getPosition();
+					player.setPosition(clampedNext);
+					if (axisDir.y != 0.f) {
+						player.setGrounded(false);
+					}
+					return;
 				}
 			}
-			else {
-				player.setPosition({
-					std::clamp(nextPos.x, minX, maxX),
-					std::clamp(nextPos.y, minY, maxY)
-				});
-				if (axisDir.y > 0.f) {
-					player.setVelocityY(0.f);
-					player.setGrounded(true);
-				}
-				else if (axisDir.y < 0.f) {
-					player.setVelocityY(0.f);
-				}
+
+			// 3. Blocked by the window border (fallback floor/wall)
+			sf::Vector2f clampedCur(
+				std::clamp(nextPos.x, minX, maxX),
+				std::clamp(nextPos.y, minY, maxY)
+			);
+			if (!HitsLevelSolid(*currentWindow, curIndex, currentLevel, player.getHitboxAt(clampedCur))) {
+				player.setPosition(clampedCur);
+			}
+			if (axisDir.y > 0.f) {
+				player.setVelocityY(0.f);
+				player.setGrounded(true);
+			}
+			else if (axisDir.y < 0.f) {
+				player.setVelocityY(0.f);
 			}
 		};
 

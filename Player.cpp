@@ -120,6 +120,24 @@ bool Player::loadTexture(const std::filesystem::path& path)
     return true;
 }
 
+sf::FloatRect Player::getHitboxAt(sf::Vector2f pos) const
+{
+    sf::Vector2f size = m_shape.getSize();
+    float padX = 14.f;
+    float padTop = 10.f;
+    float padBottom = 4.f;
+
+    return sf::FloatRect(
+        { pos.x + padX, pos.y + padTop },
+        { size.x - padX * 2.f, size.y - padTop - padBottom }
+    );
+}
+
+sf::FloatRect Player::getHitbox() const
+{
+    return getHitboxAt(m_shape.getPosition());
+}
+
 sf::Vector2f Player::getPosition() const
 {
     return m_shape.getPosition();

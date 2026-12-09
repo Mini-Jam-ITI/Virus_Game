@@ -19,6 +19,8 @@ public:
     void applyGravity(float dt);
 
     sf::Vector2f getPosition() const;
+    sf::FloatRect getHitboxAt(sf::Vector2f pos) const;
+    sf::FloatRect getHitbox() const;
     sf::Vector2f getSize() const;
     float getSpeed() const;
     float getVelocityY() const;
