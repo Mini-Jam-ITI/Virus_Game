@@ -72,9 +72,11 @@ public:
 
 private:
 	struct DriveIcon {
-		sf::Texture defaultTex;
+		sf::Texture uncompletedDefaultTex;
+		sf::Texture completedDefaultTex;
 		std::optional<sf::Sprite> sprite;
-		HoverDetector hover;
+		HoverDetector uncompletedHover;
+		HoverDetector completedHover;
 		ClickDetector click{ sf::Mouse::Button::Left };
 	};
 

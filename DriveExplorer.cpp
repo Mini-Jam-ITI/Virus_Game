@@ -92,8 +92,11 @@ bool DriveExplorer::load(const std::string& desktopDir, sf::Vector2f mainSize) {
 	m_mainBg.setSize(mainSize);
 	m_mainBg.setTexture(&m_mainBgTex, true);
 
-	// Per-drive icons from Art/Desktop/Drives/ (0 = C:, 1 = D:, 2 = E:)
-	const std::string drivesDir = "Art/Desktop/Drives/";
+	// Per-drive icons:
+	// - Uncompleted (blue bar): Art/Desktop/drivers uncompleted/
+	// - Completed / beaten (red bar): Art/Desktop/Drives/
+	const std::string uncompletedDrivesDir = "Art/Desktop/drivers uncompleted/";
+	const std::string completedDrivesDir   = "Art/Desktop/Drives/";
 	const std::array<std::pair<const char*, const char*>, 3> driveArt = {{
 		{ "driver c default.png", "driver c hovered.png" },
 		{ "driver d default.png", "driver d hovered.png" },
@@ -101,18 +104,32 @@ bool DriveExplorer::load(const std::string& desktopDir, sf::Vector2f mainSize) {
 	}};
 
 	for (std::size_t i = 0; i < m_driveIcons.size(); ++i) {
-		const std::string defPath = drivesDir + driveArt[i].first;
-		const std::string hovPath = drivesDir + driveArt[i].second;
+		const std::string blueDefPath = uncompletedDrivesDir + driveArt[i].first;
+		const std::string blueHovPath = uncompletedDrivesDir + driveArt[i].second;
+		const std::string redDefPath  = completedDrivesDir   + driveArt[i].first;
+		const std::string redHovPath  = completedDrivesDir   + driveArt[i].second;
 
-		if (!m_driveIcons[i].defaultTex.loadFromFile(defPath)) {
-			std::cerr << "Failed to load: " << defPath << std::endl;
+		if (!m_driveIcons[i].uncompletedDefaultTex.loadFromFile(blueDefPath)) {
+			std::cerr << "Failed to load: " << blueDefPath << std::endl;
 			ok = false;
 		}
-		m_driveIcons[i].defaultTex.setSmooth(true);
-		m_driveIcons[i].sprite.emplace(m_driveIcons[i].defaultTex);
+		m_driveIcons[i].uncompletedDefaultTex.setSmooth(true);
 
-		if (!m_driveIcons[i].hover.loadHoverPng(hovPath)) {
-			std::cerr << "Failed to load: " << hovPath << std::endl;
+		if (!m_driveIcons[i].completedDefaultTex.loadFromFile(redDefPath)) {
+			std::cerr << "Failed to load: " << redDefPath << std::endl;
+			ok = false;
+		}
+		m_driveIcons[i].completedDefaultTex.setSmooth(true);
+
+		// Start all drives with the blue uncompleted texture
+		m_driveIcons[i].sprite.emplace(m_driveIcons[i].uncompletedDefaultTex);
+
+		if (!m_driveIcons[i].uncompletedHover.loadHoverPng(blueHovPath)) {
+			std::cerr << "Failed to load: " << blueHovPath << std::endl;
+			ok = false;
+		}
+		if (!m_driveIcons[i].completedHover.loadHoverPng(redHovPath)) {
+			std::cerr << "Failed to load: " << redHovPath << std::endl;
 			ok = false;
 		}
 	}
@@ -265,15 +282,15 @@ bool DriveExplorer::load(const std::string& desktopDir, sf::Vector2f mainSize) {
 }
 
 void DriveExplorer::buildLayouts() {
-	// 1. This PC drive icons (all 319x82 from Art/Desktop/Drives/)
-	const sf::Vector2f driveTexSize(m_driveIcons[0].defaultTex.getSize());
+	// 1. This PC drive icons (all 319x82)
+	const sf::Vector2f driveTexSize(m_driveIcons[0].uncompletedDefaultTex.getSize());
 	const float startX = m_mainSize.x * 0.18f + (driveTexSize.x * m_uiScale) * 0.5f;
 	const float rowY = m_mainSize.y * 0.19f + (driveTexSize.y * m_uiScale) * 0.5f;
 	const float spacingX = 370.f * m_uiScale;
 
 	for (std::size_t i = 0; i < m_driveIcons.size(); ++i) {
 		if (m_driveIcons[i].sprite) {
-			const sf::Vector2f sz(m_driveIcons[i].defaultTex.getSize());
+			const sf::Vector2f sz(m_driveIcons[i].uncompletedDefaultTex.getSize());
 			m_driveIcons[i].sprite->setOrigin(sz * 0.5f);
 			m_driveIcons[i].sprite->setScale({ m_uiScale, m_uiScale });
 			m_driveIcons[i].sprite->setPosition({ startX + static_cast<float>(i) * spacingX, rowY });
@@ -736,6 +753,13 @@ void DriveExplorer::deleteDriveFile(int driveIndex) {
 	if (driveIndex - 1 >= 0) {
 		m_drives[driveIndex - 1].unlocked = true;
 	}
+
+	// Return to This PC immediately so the beaten drive turns red and the next drive is shown unlocked
+	closePasswordNoteWindow();
+	m_view = ExplorerView::ThisPC;
+	m_currentDrive = -1;
+	layoutAddressBar();
+	resetAllHovers();
 }
 
 void DriveExplorer::onLevelCompleted(int driveIndex, int levelNumber) {
@@ -783,13 +807,25 @@ void DriveExplorer::update(const sf::RenderWindow& mainWindow) {
 	if (m_view == ExplorerView::ThisPC) {
 		for (std::size_t i = 0; i < m_driveIcons.size(); ++i) {
 			if (!m_driveIcons[i].sprite) continue;
+			const bool completed = m_drives[i].fileDeleted;
+			const sf::Texture& activeDefaultTex = completed
+				? m_driveIcons[i].completedDefaultTex
+				: m_driveIcons[i].uncompletedDefaultTex;
+			HoverDetector& activeHover = completed
+				? m_driveIcons[i].completedHover
+				: m_driveIcons[i].uncompletedHover;
+			HoverDetector& inactiveHover = completed
+				? m_driveIcons[i].uncompletedHover
+				: m_driveIcons[i].completedHover;
+			inactiveHover.reset();
+
 			if (m_drives[i].unlocked) {
-				m_driveIcons[i].hover.updateSwap(*m_driveIcons[i].sprite, m_driveIcons[i].defaultTex, mainWindow, true);
+				activeHover.updateSwap(*m_driveIcons[i].sprite, activeDefaultTex, mainWindow, true);
 				m_driveIcons[i].sprite->setOrigin(sf::Vector2f(m_driveIcons[i].sprite->getTexture().getSize()) * 0.5f);
 				m_driveIcons[i].sprite->setColor(sf::Color::White);
 			}
 			else {
-				m_driveIcons[i].hover.resetSwap(*m_driveIcons[i].sprite, m_driveIcons[i].defaultTex, true);
+				activeHover.resetSwap(*m_driveIcons[i].sprite, activeDefaultTex, true);
 				m_driveIcons[i].sprite->setOrigin(sf::Vector2f(m_driveIcons[i].sprite->getTexture().getSize()) * 0.5f);
 				m_driveIcons[i].sprite->setColor(sf::Color(185, 185, 185, 180));
 			}
@@ -975,9 +1011,15 @@ void DriveExplorer::drawContextMenu() {
 }
 
 void DriveExplorer::resetAllHovers() {
-	for (DriveIcon& icon : m_driveIcons) {
+	for (std::size_t i = 0; i < m_driveIcons.size(); ++i) {
+		DriveIcon& icon = m_driveIcons[i];
 		if (icon.sprite) {
-			icon.hover.resetSwap(*icon.sprite, icon.defaultTex, true);
+			const sf::Texture& activeDefaultTex = m_drives[i].fileDeleted
+				? icon.completedDefaultTex
+				: icon.uncompletedDefaultTex;
+			icon.uncompletedHover.reset();
+			icon.completedHover.reset();
+			icon.sprite->setTexture(activeDefaultTex, true);
 			icon.sprite->setOrigin(sf::Vector2f(icon.sprite->getTexture().getSize()) * 0.5f);
 		}
 	}

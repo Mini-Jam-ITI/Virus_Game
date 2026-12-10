@@ -965,9 +965,17 @@ int main() {
 			}
 		}
 
-		// Check if the player reached the fire goal in the last window
+		// Check if the player reached the fire goal in the last window (requires all enemies killed)
 		if (!windows.empty() && currentWindow == &windows.back() && windows.back().isOpen()) {
-			if (player.getHitbox().findIntersection(fireGoal.getDesktopHitbox(windows.back())).has_value()) {
+			bool allEnemiesKilled = std::none_of(
+				enemies.begin(),
+				enemies.end(),
+				[](const Enemy& enemy) { return enemy.isAlive(); }
+			);
+
+			if (allEnemiesKilled &&
+				player.getHitbox().findIntersection(fireGoal.getDesktopHitbox(windows.back())).has_value())
+			{
 				int completedDrive = activeDrive;
 				int completedLevel = activeLevelNumber;
 
