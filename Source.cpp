@@ -12,7 +12,9 @@
 #include "ClickDetector.hpp"
 #include "HoverDetector.hpp"
 #include "MainMenu.h"
+#include "Intro/Intro.h"
 #include "DriveExplorer.h"
+#include "DesktopIcons.h"
 #include "CustomCursor.hpp"
 #include "sound.h"
 
@@ -855,10 +857,12 @@ int main() {
 
 	enum class ScreenState {
 		MainMenu,
+		Intro,
 		Desktop,
 		Credits
 	};
 	ScreenState screenState = ScreenState::MainMenu;
+	float introEndTimer = 0.f;
 
 	sf::Texture blueScreenTexture;
 	if (!blueScreenTexture.loadFromFile("Art/menu_assets/Blue Screen.png")) {
@@ -885,6 +889,132 @@ int main() {
 
 	DriveExplorer driveExplorer;
 	driveExplorer.load("Art/Desktop/This PC/", mainSize);
+
+	Intro intro;
+	const bool introLoaded = intro.load("Art/Intro/", mainSize);
+	if (!introLoaded) {
+		cerr << "Failed to load intro assets from Art/Intro/" << endl;
+	}
+
+	DesktopIcons desktopIcons;
+	desktopIcons.load("Art/Icons/", mainSize);
+
+	// The real, separate This PC window.  It is created only when the desktop
+	// "THIS PC" icon is clicked.
+	sf::RenderWindow thisPcWindow;
+	const sf::FloatRect thisPcCloseBounds({ mainSize.x - 64.f, 8.f }, { 56.f, 56.f });
+	const sf::Vector2f thisPcCloseCenter = thisPcCloseBounds.position + thisPcCloseBounds.size * 0.5f;
+	bool virusOnDesktop = false;
+	bool virusInThisPc = false;
+	bool virusJumpActive = false;
+	bool virusDialoguePending = false;
+	float virusJumpTime = 0.f;
+	constexpr float kVirusJumpDuration = 0.8f;
+
+	auto enterDesktop = [&](bool introFinishedNaturally) {
+		screenState = ScreenState::Desktop;
+		virusOnDesktop = introFinishedNaturally && intro.hasVirus();
+		virusInThisPc = false;
+		virusJumpActive = false;
+		virusDialoguePending = false;
+		intro.stopDialogue();
+		virusJumpTime = 0.f;
+		if (thisPcWindow.isOpen()) {
+			thisPcWindow.close();
+		}
+		driveExplorer.closeContextMenu();
+		driveExplorer.resetAllHovers();
+		desktopIcons.resetHovers();
+		mainWindow.requestFocus();
+	};
+
+	// Play the intro before entering the desktop; skip it if its assets are missing.
+	auto beginIntro = [&]() {
+		mainMenu.closeTerminalWindow();
+		if (!introLoaded) {
+			enterDesktop(false);
+			return;
+		}
+		intro.reset();
+		introEndTimer = 0.f;
+		screenState = ScreenState::Intro;
+		virusOnDesktop = false;
+		virusInThisPc = false;
+		virusJumpActive = false;
+		virusDialoguePending = false;
+		mainWindow.requestFocus();
+	};
+
+	auto openThisPcWindow = [&](bool animateVirus) {
+		if (thisPcWindow.isOpen()) {
+			thisPcWindow.requestFocus();
+			return;
+		}
+
+		const sf::Vector2u desktop = sf::VideoMode::getDesktopMode().size;
+		const sf::Vector2u windowSize(1280u, 720u);
+		thisPcWindow.create(sf::VideoMode(windowSize), "This PC", sf::Style::None);
+
+		// On DPI-scaled displays the real client size can differ from the
+		// requested size, so center using what was actually created.
+		const sf::Vector2u actualSize = thisPcWindow.getSize();
+		thisPcWindow.setPosition({
+			static_cast<int>((desktop.x - actualSize.x) / 2u),
+			static_cast<int>((desktop.y - actualSize.y) / 2u)
+		});
+		thisPcWindow.setFramerateLimit(60);
+
+		// The explorer art and layout are authored for the desktop resolution.
+		// Use that as the window's view so everything scales into 1280x720.
+		sf::View explorerView;
+		explorerView.setCenter(mainSize * 0.5f);
+		explorerView.setSize(mainSize);
+		thisPcWindow.setView(explorerView);
+
+		SetWindowOwner(thisPcWindow, mainWindow);
+		if (customCursorLoaded) {
+			cursor.hideSystemCursor(thisPcWindow);
+		}
+
+		driveExplorer.closeContextMenu();
+		driveExplorer.resetAllHovers();
+		desktopIcons.resetHovers();
+
+		if (animateVirus && virusOnDesktop && intro.hasVirus()) {
+			virusOnDesktop = false;
+			virusInThisPc = true;
+			virusJumpActive = true;
+			virusJumpTime = 0.f;
+			// The speech-bubble dialogue starts once the jump lands.
+			virusDialoguePending = true;
+			intro.stopDialogue();
+		}
+
+		thisPcWindow.requestFocus();
+	};
+
+	auto closeThisPcWindow = [&](bool returnVirusToDesktop) {
+		if (!thisPcWindow.isOpen()) {
+			return;
+		}
+		if (activeDrive != -1) {
+			// Keep the explorer window alive while a level is running.
+			return;
+		}
+
+		driveExplorer.closeContextMenu();
+		driveExplorer.resetAllHovers();
+		thisPcWindow.close();
+		virusJumpActive = false;
+		virusDialoguePending = false;
+		intro.stopDialogue();
+		if (virusInThisPc) {
+			virusInThisPc = false;
+			virusOnDesktop = returnVirusToDesktop;
+		}
+		desktopIcons.resetHovers();
+		mainWindow.requestFocus();
+	};
 
 	auto spawnLevelEnemies = [&](int driveIndex, int levelNumber) {
 		enemies.clear();
@@ -945,8 +1075,9 @@ int main() {
 		}
 
 		windows = createRandomWindows(titles.size(), titles, { 500u, 500u });
+		sf::RenderWindow& levelOwner = thisPcWindow.isOpen() ? thisPcWindow : mainWindow;
 		for (sf::RenderWindow& win : windows) {
-			SetWindowOwner(win, mainWindow);
+			SetWindowOwner(win, levelOwner);
 			if (customCursorLoaded) {
 				cursor.hideSystemCursor(win);
 			}
@@ -990,15 +1121,28 @@ int main() {
 		else if (code == sf::Keyboard::Key::L) mode = 3;
 		else return false;
 
+		const ScreenState previousState = screenState;
+
 		mainMenu.closeTerminalWindow();
-		screenState = ScreenState::Desktop;
 		closeActiveLevel();
+		screenState = ScreenState::Desktop;
+
+		// Jumping out of the intro behaves like a skip: no leftover virus.
+		if (previousState == ScreenState::Intro) {
+			virusOnDesktop = false;
+			virusInThisPc = false;
+			virusJumpActive = false;
+			virusDialoguePending = false;
+			intro.stopDialogue();
+		}
 
 		if (auto req = driveExplorer.applyDebugShortcut(mode)) {
+			openThisPcWindow(true);
 			launchLevel(*req);
 		}
 		else {
-			mainWindow.requestFocus();
+			openThisPcWindow(true);
+			thisPcWindow.requestFocus();
 		}
 		return true;
 		};
@@ -1012,6 +1156,7 @@ int main() {
 				mainWindow.close();
 			}
 			else if (event->is<sf::Event::MouseLeft>()) {
+				desktopIcons.resetHovers();
 				if (screenState == ScreenState::Desktop) {
 					driveExplorer.resetAllHovers();
 				}
@@ -1022,6 +1167,14 @@ int main() {
 						screenState = ScreenState::MainMenu;
 						mainMenu.resetHover();
 						mainMenu.openTerminalWindow(mainWindow);
+					}
+					else if (screenState == ScreenState::Desktop && thisPcWindow.isOpen()) {
+						if (driveExplorer.isContextMenuOpen()) {
+							driveExplorer.closeContextMenu();
+						}
+						else {
+							closeThisPcWindow(true);
+						}
 					}
 					else if (screenState == ScreenState::Desktop && driveExplorer.isContextMenuOpen()) {
 						driveExplorer.closeContextMenu();
@@ -1037,12 +1190,27 @@ int main() {
 				}
 			}
 
+			// Click or Space/Enter skips the intro (Escape keeps its global exit behavior)
+			if (screenState == ScreenState::Intro) {
+				bool skipIntro = false;
+				if (const auto* mouse = event->getIf<sf::Event::MouseButtonPressed>()) {
+					if (mouse->button == sf::Mouse::Button::Left) skipIntro = true;
+				}
+				if (const auto* key = event->getIf<sf::Event::KeyPressed>()) {
+					if (key->code == sf::Keyboard::Key::Space || key->code == sf::Keyboard::Key::Enter) {
+						skipIntro = true;
+					}
+				}
+				if (skipIntro) {
+					enterDesktop(false);
+					continue;
+				}
+			}
+
 			if (screenState == ScreenState::MainMenu) {
 				MenuAction action = mainMenu.handleDesktopEvent(*event);
 				if (action == MenuAction::Play) {
-					mainMenu.closeTerminalWindow();
-					screenState = ScreenState::Desktop;
-					mainWindow.requestFocus();
+					beginIntro();
 				}
 				else if (action == MenuAction::Credits) {
 					mainMenu.closeTerminalWindow();
@@ -1055,9 +1223,9 @@ int main() {
 					mainWindow.close();
 				}
 			}
-			else if (screenState == ScreenState::Desktop && activeDrive == -1) {
-				if (auto req = driveExplorer.handleMainEvent(*event, mainWindow)) {
-					launchLevel(*req);
+			else if (screenState == ScreenState::Desktop && activeDrive == -1 && !thisPcWindow.isOpen()) {
+				if (desktopIcons.handleEvent(*event, mainWindow) == DesktopIcons::Action::OpenThisPc) {
+					openThisPcWindow(true);
 				}
 			}
 		}
@@ -1080,9 +1248,7 @@ int main() {
 			}
 
 			if (action == MenuAction::Play) {
-				mainMenu.closeTerminalWindow();
-				screenState = ScreenState::Desktop;
-				mainWindow.requestFocus();
+				beginIntro();
 				continue;
 			}
 			else if (action == MenuAction::Credits) {
@@ -1109,6 +1275,33 @@ int main() {
 			continue;
 		}
 
+		if (screenState == ScreenState::Intro) {
+			const float dt = std::min(clock.restart().asSeconds(), 0.05f);
+			intro.update(dt);
+
+			// Wait 2 seconds after the final message before entering the desktop
+			if (intro.isFinished()) {
+				introEndTimer += dt;
+			}
+			else {
+				introEndTimer = 0.f;
+			}
+
+			if (introEndTimer >= 2.f) {
+				enterDesktop(true);
+				continue;
+			}
+
+			desktopIcons.update(mainWindow);
+			mainWindow.clear(sf::Color::Black);
+			mainMenu.drawDesktop(mainWindow);
+			desktopIcons.draw(mainWindow);
+			intro.draw(mainWindow);
+			cursor.draw(mainWindow);
+			mainWindow.display();
+			continue;
+		}
+
 		if (screenState == ScreenState::Credits) {
 			creditsTimer += clock.restart().asSeconds();
 
@@ -1126,8 +1319,71 @@ int main() {
 			continue;
 		}
 
-		if (activeDrive == -1) {
-			driveExplorer.pollContextMenuEvents(mainWindow);
+		// Poll the separate This PC window (explorer, close button, its own keys)
+		if (thisPcWindow.isOpen()) {
+			while (const auto event = thisPcWindow.pollEvent()) {
+				if (event->is<sf::Event::Closed>()) {
+					// The OS closed the window.  Tear down anything it owned.
+					if (activeDrive != -1) {
+						closeActiveLevel();
+					}
+					driveExplorer.closeContextMenu();
+					driveExplorer.resetAllHovers();
+					virusJumpActive = false;
+					virusDialoguePending = false;
+					intro.stopDialogue();
+					if (virusInThisPc) {
+						virusInThisPc = false;
+						virusOnDesktop = true;
+					}
+					mainWindow.requestFocus();
+					break;
+				}
+
+				if (event->is<sf::Event::MouseLeft>()) {
+					driveExplorer.resetAllHovers();
+				}
+
+				bool eventHandled = false;
+				if (const auto* keyPressed = event->getIf<sf::Event::KeyPressed>()) {
+					if (keyPressed->code == sf::Keyboard::Key::Escape) {
+						if (driveExplorer.isContextMenuOpen()) {
+							driveExplorer.closeContextMenu();
+						}
+						else if (activeDrive == -1) {
+							closeThisPcWindow(true);
+							eventHandled = true;
+						}
+					}
+					else if (activeDrive == -1 && tryHandleDebugShortcut(keyPressed->code)) {
+						eventHandled = true;
+					}
+				}
+				if (eventHandled || !thisPcWindow.isOpen()) {
+					break;
+				}
+
+				if (activeDrive == -1) {
+					// Check the close button before the explorer so an address
+					// bar or icon hit test cannot swallow the click.
+					if (const auto* pressed = event->getIf<sf::Event::MouseButtonPressed>()) {
+						if (pressed->button == sf::Mouse::Button::Left &&
+							thisPcCloseBounds.contains(thisPcWindow.mapPixelToCoords(pressed->position))) {
+							closeThisPcWindow(true);
+							break;
+						}
+					}
+
+					if (auto req = driveExplorer.handleMainEvent(*event, thisPcWindow)) {
+						launchLevel(*req);
+						break;
+					}
+				}
+			}
+		}
+
+		if (activeDrive == -1 && thisPcWindow.isOpen()) {
+			driveExplorer.pollContextMenuEvents(thisPcWindow);
 		}
 
 		// Poll AntiVirus windows events
@@ -1154,7 +1410,7 @@ int main() {
 
 		if (!mainWindow.isOpen()) break;
 
-		// If user manually closed all level windows, return to explorer without unlocking
+		// If user manually closed all level windows, return to the This PC window without unlocking
 		if (activeDrive != -1) {
 			bool anySubOpen = false;
 			for (const sf::RenderWindow& win : windows) {
@@ -1171,25 +1427,123 @@ int main() {
 				currentWindow = nullptr;
 				activeDrive = -1;
 				activeLevelNumber = 0;
-				mainWindow.requestFocus();
+				if (thisPcWindow.isOpen()) {
+					thisPcWindow.requestFocus();
+				}
+				else {
+					mainWindow.requestFocus();
+				}
 			}
 		}
 
 		float dt = std::min(clock.restart().asSeconds(), 0.05f);
 
-		// Update hover state on main fullscreen explorer window
-		if (activeDrive == -1) {
-			driveExplorer.update(mainWindow);
+		// Update the explorer while its real window is open.
+		if (activeDrive == -1 && thisPcWindow.isOpen()) {
+			driveExplorer.update(thisPcWindow);
 		}
 
-		// Render main fullscreen explorer window
+		// Desktop icon hover is only meaningful when This PC is closed.
+		if (activeDrive == -1 && !thisPcWindow.isOpen()) {
+			desktopIcons.update(mainWindow);
+		}
+		else {
+			desktopIcons.resetHovers();
+		}
+
+		// Animate the virus jumping into the This PC window.
+		if (virusJumpActive) {
+			virusJumpTime += dt;
+			if (virusJumpTime >= kVirusJumpDuration) {
+				virusJumpTime = kVirusJumpDuration;
+				virusJumpActive = false;
+				// Landed: bring its speech bubble back for the This PC briefing.
+				if (virusDialoguePending && virusInThisPc) {
+					virusDialoguePending = false;
+					intro.startDialogue(mainSize);
+				}
+			}
+		}
+
+		if (!virusJumpActive && virusInThisPc && activeDrive == -1 && intro.isDialogueActive()) {
+			intro.updateDialogue(dt);
+		}
+
+		// Render the desktop wallpaper + icons (+ the virus before This PC opens).
 		mainWindow.clear(sf::Color(20, 20, 30));
-		driveExplorer.drawMain(mainWindow);
+		mainMenu.drawDesktop(mainWindow);
+		desktopIcons.draw(mainWindow);
+		if (virusOnDesktop) {
+			intro.drawVirus(mainWindow);
+		}
 		cursor.draw(mainWindow);
 		mainWindow.display();
 
+		// Render the real This PC window on top of the desktop.
+		if (thisPcWindow.isOpen()) {
+			// Cream matching the explorer art, so nothing behind the
+			// (now edge-filled) background image can show through black.
+			thisPcWindow.clear(sf::Color(246, 244, 221));
+			driveExplorer.drawMain(thisPcWindow);
+
+			if (virusInThisPc && intro.hasVirus()) {
+				const sf::Vector2f virusSize = intro.getVirusSize();
+				const sf::Vector2f restPosition = {
+					mainSize.x - virusSize.x - 24.f,
+					mainSize.y - virusSize.y - 12.f
+				};
+				sf::Vector2f drawPosition = restPosition;
+
+				if (virusJumpActive) {
+					const float t = std::clamp(virusJumpTime / kVirusJumpDuration, 0.f, 1.f);
+					const float ease = 1.f - std::pow(1.f - t, 3.f);
+					const sf::Vector2f startPosition = {
+						restPosition.x + 90.f,
+						mainSize.y + virusSize.y * 0.55f
+					};
+					drawPosition = startPosition + (restPosition - startPosition) * ease;
+					drawPosition.y -= std::sin(t * 3.14159265358979323846f) * 80.f;
+				}
+
+				intro.drawVirusAt(thisPcWindow, drawPosition);
+
+				if (!virusJumpActive && intro.isDialogueActive()) {
+					intro.drawDialogue(thisPcWindow, restPosition, virusSize, mainSize);
+				}
+			}
+
+			// Borderless-window close button, drawn in the explorer view space.
+			const sf::Vector2f closeMouse = thisPcWindow.mapPixelToCoords(sf::Mouse::getPosition(thisPcWindow));
+			const bool closeHovered = activeDrive == -1 && thisPcCloseBounds.contains(closeMouse);
+
+			sf::CircleShape closeCircle(20.f);
+			closeCircle.setOrigin({ 20.f, 20.f });
+			closeCircle.setPosition(thisPcCloseCenter);
+			closeCircle.setFillColor(activeDrive == -1
+				? (closeHovered ? sf::Color(225, 70, 70) : sf::Color(175, 45, 45))
+				: sf::Color(110, 110, 110));
+			closeCircle.setOutlineThickness(2.f);
+			closeCircle.setOutlineColor(sf::Color(255, 255, 255, 210));
+			thisPcWindow.draw(closeCircle);
+
+			sf::RectangleShape closeX({ 19.f, 3.f });
+			closeX.setOrigin({ 9.5f, 1.5f });
+			closeX.setPosition(thisPcCloseCenter);
+			closeX.setFillColor(sf::Color::White);
+			closeX.setRotation(sf::degrees(45.f));
+			thisPcWindow.draw(closeX);
+			closeX.setRotation(sf::degrees(-45.f));
+			thisPcWindow.draw(closeX);
+
+			cursor.draw(thisPcWindow);
+			thisPcWindow.display();
+
+			if (activeDrive == -1) {
+				driveExplorer.drawContextMenu();
+			}
+		}
+
 		if (activeDrive == -1) {
-			driveExplorer.drawContextMenu();
 			continue;
 		}
 
@@ -1484,7 +1838,9 @@ int main() {
 				// Level 1 -> open drive interior; Level 2 -> open internal folder components
 				driveExplorer.onLevelCompleted(completedDrive, completedLevel);
 
-				mainWindow.requestFocus();
+				// Return to the This PC window, now showing the updated explorer.
+				openThisPcWindow(true);
+				thisPcWindow.requestFocus();
 				continue;
 			}
 		}
@@ -1495,6 +1851,9 @@ int main() {
 
 	mainMenu.closeTerminalWindow();
 	driveExplorer.closeContextMenu();
+	if (thisPcWindow.isOpen()) {
+		thisPcWindow.close();
+	}
 	for (sf::RenderWindow& win : windows) {
 		if (win.isOpen()) {
 			win.close();

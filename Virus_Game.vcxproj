@@ -130,8 +130,10 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="DesktopIcons.cpp" />
     <ClCompile Include="DriveExplorer.cpp" />
     <ClCompile Include="Enemy.cpp" />
+    <ClCompile Include="Intro\Intro.cpp" />
     <ClCompile Include="MainMenu.cpp" />
     <ClCompile Include="Password.cpp" />
     <ClCompile Include="Player.cpp" />
@@ -143,9 +145,11 @@
   <ItemGroup>
     <ClInclude Include="ClickDetector.hpp" />
     <ClInclude Include="CustomCursor.hpp" />
+    <ClInclude Include="DesktopIcons.h" />
     <ClInclude Include="DriveExplorer.h" />
     <ClInclude Include="Enemy.h" />
     <ClInclude Include="HoverDetector.hpp" />
+    <ClInclude Include="Intro\Intro.h" />
     <ClInclude Include="MainMenu.h" />
     <ClInclude Include="Password.h" />
     <ClInclude Include="Player.h" />
