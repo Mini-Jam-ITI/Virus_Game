@@ -579,63 +579,35 @@ void DriveExplorer::openContextMenu(sf::RenderWindow& mainWindow, sf::Vector2i d
 	}
 	m_contextItems.clear();
 
-	const float menuScale = std::clamp(m_uiScale, 0.85f, 1.3f);
-	const unsigned int menuW = static_cast<unsigned int>(215.f * menuScale);
-	const float padY = 6.f * menuScale;
-	const float itemH = 30.f * menuScale;
-	const float sepH = 11.f * menuScale;
-
-	struct ItemDef {
-		const char* label;
-		bool isSep;
-		bool isDelete;
-		bool enabled;
-	};
-
-	const std::array<ItemDef, 10> defs = {{
-		{ "Open",          false, false, false },
-		{ "Open with...",  false, false, false },
-		{ "",              true,  false, false },
-		{ "Cut",           false, false, false },
-		{ "Copy",          false, false, false },
-		{ "",              true,  false, false },
-		{ "Delete",        false, true,  true  },
-		{ "Rename",        false, false, false },
-		{ "",              true,  false, false },
-		{ "Properties",    false, false, false }
-	}};
-
-	m_contextItems.reserve(defs.size());
-
-	float curY = padY;
-	for (const ItemDef& def : defs) {
-		ContextMenuItem item;
-		item.label = def.label;
-		item.isSeparator = def.isSep;
-		item.isDelete = def.isDelete;
-		item.enabled = def.enabled;
-
-		const float h = def.isSep ? sepH : itemH;
-		item.bounds = sf::FloatRect(
-			{ 4.f * menuScale, curY },
-			{ static_cast<float>(menuW) - 8.f * menuScale, h }
-		);
-
-		if (!def.isSep) {
-			const bool isDel = def.isDelete;
-			item.click.setOnClick([this, isDel]() {
-				m_contextMenuClicked = true;
-				if (isDel) {
-					m_contextDeleteRequested = true;
-				}
-			});
+	// Menu art from Art/Desktop/Folders/ (menu + same menu with DELETE outlined)
+	if (m_ctxNormalTex.getSize().x == 0u) {
+		const std::string dir = "Art/Desktop/Folders/";
+		if (!m_ctxNormalTex.loadFromFile(dir + "Right Cick.png")) {
+			std::cerr << "Failed to load: Right Cick.png" << std::endl;
 		}
-
-		m_contextItems.push_back(std::move(item));
-		curY += h;
+		if (!m_ctxHoverTex.loadFromFile(dir + "Right Cick With Outliner.png")) {
+			std::cerr << "Failed to load: Right Cick With Outliner.png" << std::endl;
+		}
+		m_ctxNormalTex.setSmooth(true);
+		m_ctxHoverTex.setSmooth(true);
 	}
 
-	const unsigned int menuH = static_cast<unsigned int>(curY + padY);
+	const float menuScale = std::clamp(m_uiScale, 0.85f, 1.3f) * 0.55f;
+	const sf::Vector2f texSize(m_ctxNormalTex.getSize());
+	const unsigned int menuW = static_cast<unsigned int>(std::max(1.f, texSize.x * menuScale));
+	const unsigned int menuH = static_cast<unsigned int>(std::max(1.f, texSize.y * menuScale));
+
+	// Only DELETE is interactive (its row spans y 317..350 in the 384x504 art)
+	ContextMenuItem item;
+	item.label = "Delete";
+	item.isDelete = true;
+	item.enabled = true;
+	item.bounds = sf::FloatRect({ 12.f * menuScale, 317.f * menuScale }, { 361.f * menuScale, 33.f * menuScale });
+	item.click.setOnClick([this]() {
+		m_contextMenuClicked = true;
+		m_contextDeleteRequested = true;
+	});
+	m_contextItems.push_back(std::move(item));
 
 	// Clamp popup position inside desktop bounds
 	const sf::Vector2u desktop = sf::VideoMode::getDesktopMode().size;
@@ -1000,75 +972,16 @@ void DriveExplorer::drawContextMenu() {
 
 	if (!m_contextWindow.isOpen()) return;
 
-	const float menuScale = std::clamp(m_uiScale, 0.85f, 1.3f);
 	const sf::Vector2f winSize(m_contextWindow.getSize());
-
-	m_contextWindow.clear(sf::Color(249, 249, 249));
-
-	// Outer crisp Windows border
-	sf::RectangleShape border({ winSize.x - 2.f, winSize.y - 2.f });
-	border.setPosition({ 1.f, 1.f });
-	border.setFillColor(sf::Color(249, 249, 249));
-	border.setOutlineColor(sf::Color(180, 180, 180));
-	border.setOutlineThickness(1.f);
-	m_contextWindow.draw(border);
-
-	const unsigned int fontSize = static_cast<unsigned int>(std::max(12.f, 15.f * menuScale));
-
-	for (const ContextMenuItem& item : m_contextItems) {
-		if (item.isSeparator) {
-			sf::RectangleShape line({ item.bounds.size.x - 16.f * menuScale, 1.f });
-			line.setPosition({
-				item.bounds.position.x + 8.f * menuScale,
-				item.bounds.position.y + item.bounds.size.y * 0.5f
-			});
-			line.setFillColor(sf::Color(215, 215, 215));
-			m_contextWindow.draw(line);
-			continue;
-		}
-
-		if (item.hover.isHovered()) {
-			sf::RectangleShape highlight(item.bounds.size);
-			highlight.setPosition(item.bounds.position);
-			highlight.setFillColor(sf::Color(229, 243, 255));
-			highlight.setOutlineColor(sf::Color(153, 209, 255));
-			highlight.setOutlineThickness(1.f);
-			m_contextWindow.draw(highlight);
-		}
-
-		if (m_hasFont) {
-			sf::Color textColor = item.isDelete
-				? sf::Color(25, 25, 25)
-				: (item.enabled ? sf::Color(35, 35, 35) : sf::Color(120, 120, 120));
-
-			DrawLeftAlignedText(
-				m_contextWindow,
-				m_font,
-				item.label,
-				fontSize,
-				textColor,
-				{ item.bounds.position.x + 28.f * menuScale, item.bounds.position.y + item.bounds.size.y * 0.5f },
-				item.isDelete ? sf::Text::Bold : sf::Text::Regular
-			);
-		}
-
-		if (item.isDelete) {
-			const float gx = item.bounds.position.x + 10.f * menuScale;
-			const float gy = item.bounds.position.y + item.bounds.size.y * 0.5f - 6.f * menuScale;
-			sf::RectangleShape lid({ 12.f * menuScale, 2.f * menuScale });
-			lid.setPosition({ gx, gy });
-			lid.setFillColor(sf::Color(185, 45, 45));
-			m_contextWindow.draw(lid);
-
-			sf::RectangleShape bin({ 9.f * menuScale, 9.f * menuScale });
-			bin.setPosition({ gx + 1.5f * menuScale, gy + 3.f * menuScale });
-			bin.setFillColor(sf::Color::Transparent);
-			bin.setOutlineColor(sf::Color(185, 45, 45));
-			bin.setOutlineThickness(1.5f);
-			m_contextWindow.draw(bin);
-		}
+	bool deleteHovered = false;
+	for (const ContextMenuItem& it : m_contextItems) {
+		if (it.isDelete && it.hover.isHovered()) deleteHovered = true;
 	}
 
+	m_contextWindow.clear(sf::Color(224, 224, 224));
+	sf::RectangleShape menuArt(winSize);
+	menuArt.setTexture(deleteHovered ? &m_ctxHoverTex : &m_ctxNormalTex, true);
+	m_contextWindow.draw(menuArt);
 	m_contextWindow.display();
 }
 

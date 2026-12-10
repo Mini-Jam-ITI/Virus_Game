@@ -164,6 +164,8 @@ private:
 	// Windows-style right-click context menu popup window
 	sf::RenderWindow m_contextWindow;
 	std::vector<ContextMenuItem> m_contextItems;
+	sf::Texture m_ctxNormalTex;
+	sf::Texture m_ctxHoverTex;
 	bool m_contextMenuClicked = false;
 	bool m_contextDeleteRequested = false;
 
