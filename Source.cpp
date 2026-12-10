@@ -9,6 +9,7 @@
 #include "Player.h"
 #include "ClickDetector.hpp"
 #include "HoverDetector.hpp"
+#include "MainMenu.h"
 
 using namespace sf;
 using namespace std;
@@ -530,6 +531,16 @@ int main() {
 	driveNormalTex.setSmooth(true);
 
 	sf::Vector2f mainSize(mainWindow.getSize());
+
+	enum class ScreenState {
+		MainMenu,
+		Desktop
+	};
+	ScreenState screenState = ScreenState::MainMenu;
+
+	MainMenu mainMenu;
+	mainMenu.load("Art/menu_assets/", mainSize);
+
 	sf::RectangleShape thisPcBg(mainSize);
 	thisPcBg.setTexture(&thisPcTex, true);
 
@@ -622,7 +633,12 @@ int main() {
 				mainWindow.close();
 			}
 			else if (event->is<sf::Event::MouseLeft>()) {
-				resetAllDriveHovers();
+				if (screenState == ScreenState::MainMenu) {
+					mainMenu.resetHover();
+				}
+				else {
+					resetAllDriveHovers();
+				}
 			}
 			else if (const auto* keyPressed = event->getIf<sf::Event::KeyPressed>()) {
 				if (keyPressed->code == sf::Keyboard::Key::Escape) {
@@ -630,13 +646,35 @@ int main() {
 				}
 			}
 
-			if (activeDrive == -1) {
+			if (screenState == ScreenState::MainMenu) {
+				MenuAction action = mainMenu.handleEvent(*event, mainWindow);
+				if (action == MenuAction::Play) {
+					mainMenu.resetHover();
+					screenState = ScreenState::Desktop;
+				}
+				else if (action == MenuAction::Exit) {
+					mainWindow.close();
+				}
+			}
+			else if (activeDrive == -1) {
 				for (DriveIcon& drive : drives) {
 					if (drive.clickable) {
 						drive.click.handleEvent(*event, drive.sprite, mainWindow);
 					}
 				}
 			}
+		}
+
+		if (!mainWindow.isOpen()) break;
+
+		if (screenState == ScreenState::MainMenu) {
+			clock.restart();
+			mainMenu.update(mainWindow);
+
+			mainWindow.clear(sf::Color(0, 0, 0));
+			mainMenu.draw(mainWindow);
+			mainWindow.display();
+			continue;
 		}
 
 		// Poll AntiVirus windows events

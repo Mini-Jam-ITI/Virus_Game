@@ -36,7 +36,7 @@ std::vector<sf::RenderWindow> createRandomWindows(
 
     for (std::size_t i = 0; i < count; ++i)
     {
-        windows.emplace_back(sf::VideoMode(windowSize), texts[i]);
+        windows.emplace_back(sf::VideoMode(windowSize), texts[i], sf::Style::Titlebar | sf::Style::Close);
 
         if (i == 0)
         {

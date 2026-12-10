@@ -130,6 +130,7 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="MainMenu.cpp" />
     <ClCompile Include="Player.cpp" />
     <ClCompile Include="Source.cpp" />
     <ClCompile Include="Window.cpp" />
@@ -138,6 +139,7 @@
   <ItemGroup>
     <ClInclude Include="ClickDetector.hpp" />
     <ClInclude Include="HoverDetector.hpp" />
+    <ClInclude Include="MainMenu.h" />
     <ClInclude Include="Player.h" />
     <ClInclude Include="Window.h" />
     <ClInclude Include="WindowRecognition.h" />
