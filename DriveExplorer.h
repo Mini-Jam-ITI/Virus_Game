@@ -8,6 +8,7 @@
 
 #include "ClickDetector.hpp"
 #include "HoverDetector.hpp"
+#include "Password.h"
 
 enum class ExplorerView {
 	ThisPC,
@@ -25,11 +26,12 @@ struct LevelLaunchRequest {
 
 struct DriveState {
 	std::string letter;       // "C:", "D:", "E:"
-	std::string displayName;  // "OS (C:)", "Data (D:)", "Local Disk (E:)"
-	std::string folderName;   // Internal folder label
-	std::string fileName;     // File to delete
+	std::string displayName;  // "OS (C:)", "New volume (D:)", "Windows (E:)"
+	std::string folderName;   // "PASSWORD"
+	std::string fileName;     // "ADMINISTRATOR"
 	std::string level1Dir;
 	std::string level2Dir;
+	std::string requiredPassword; // Empty = no password required (Drive E); non-empty = password dialog before delete (Drive D/C)
 	bool hasFolder = false;
 	bool unlocked = false;
 	bool level1Cleared = false;
@@ -50,13 +52,13 @@ public:
 	// Handle events on mainWindow; returns a level launch request if the user clicked a locked level trigger.
 	std::optional<LevelLaunchRequest> handleMainEvent(const sf::Event& event, sf::RenderWindow& mainWindow);
 
-	// Poll and handle events on the Windows-style right-click context menu window (if open).
+	// Poll and handle events on active explorer popup windows (right-click context menu & PASSWORD.TXT viewer).
 	void pollContextMenuEvents(sf::RenderWindow& mainWindow);
 
 	// Update hover states for the active explorer view and context menu window.
 	void update(const sf::RenderWindow& mainWindow);
 
-	// Draw the active explorer view onto mainWindow and render the context menu window if open.
+	// Draw the active explorer view onto mainWindow and render any open popup windows.
 	void drawMain(sf::RenderWindow& mainWindow) const;
 	void drawContextMenu();
 
@@ -70,23 +72,27 @@ public:
 
 private:
 	struct DriveIcon {
-		sf::Sprite sprite;
+		sf::Texture defaultTex;
+		std::optional<sf::Sprite> sprite;
 		HoverDetector hover;
-		ClickDetector click;
+		ClickDetector click{ sf::Mouse::Button::Left };
+	};
 
-		explicit DriveIcon(const sf::Texture& tex)
-			: sprite(tex), click(sf::Mouse::Button::Left) {}
+	struct PathPill {
+		sf::Texture defaultTex;
+		std::optional<sf::Sprite> sprite;
+		HoverDetector hover;
+		ClickDetector click{ sf::Mouse::Button::Left };
+		sf::FloatRect bounds{};
 	};
 
 	struct SpriteItem {
 		std::optional<sf::Sprite> normalSprite;
-		std::optional<sf::Sprite> hoverSprite;
 		HoverDetector hover;
 		ClickDetector leftClick{ sf::Mouse::Button::Left };
 		sf::FloatRect bounds{};
 		sf::Vector2f hoverSize{ 603.f, 536.f };
 		sf::Vector2f contentOffset{ 0.f, 0.f };
-		std::string caption;
 	};
 
 	struct ContextMenuItem {
@@ -101,21 +107,31 @@ private:
 
 	void buildLayouts();
 	void layoutDriveRootItems();
+	void layoutAddressBar();
 	void openContextMenu(sf::RenderWindow& mainWindow, sf::Vector2i desktopClickPos);
-	void deleteCurrentDriveFile();
-	void drawHeaderBar(sf::RenderWindow& window) const;
+	void openPasswordNoteWindow(sf::RenderWindow& mainWindow);
+	void closePasswordNoteWindow();
+	void deleteDriveFile(int driveIndex);
+	void drawAddressBar(sf::RenderWindow& window) const;
 	void drawSpriteItem(sf::RenderWindow& window, const SpriteItem& item) const;
 
 	sf::Vector2f m_mainSize{};
 	float m_uiScale = 1.f;
+	float m_scaleX = 1.f;
+	float m_scaleY = 1.f;
 
-	sf::Texture m_thisPcTex;
-	sf::Texture m_driveNormalTex;
+	sf::Texture m_mainBgTex;
 	sf::Texture m_folderNormalTex;
 	sf::Texture m_fileNormalTex;
-	sf::Texture m_textFileNormalTex;
-	sf::Texture m_textFileHoverTex;
-	sf::RectangleShape m_thisPcBg;
+	sf::Texture m_passwordFileNormalTex;
+	sf::Texture m_pathPasswordTex;
+	sf::Texture m_pathChevronTex;
+	sf::Texture m_noteDDriveTex;
+	sf::Texture m_noteCDriveTex;
+	sf::RectangleShape m_mainBg;
+
+	std::optional<sf::Sprite> m_pathChevronSprite;
+	std::optional<sf::Sprite> m_pathPasswordSprite;
 
 	sf::Font m_font;
 	bool m_hasFont = false;
@@ -124,18 +140,17 @@ private:
 	int m_currentDrive = -1;
 
 	std::array<DriveState, 3> m_drives;
-	std::vector<DriveIcon> m_driveIcons;
+	std::array<DriveIcon, 3> m_driveIcons;
 
-	// Header back button (used in DriveRoot and FolderView)
-	sf::FloatRect m_backButtonBounds{};
-	HoverDetector m_backHover;
-	ClickDetector m_backClick{ sf::Mouse::Button::Left };
+	// Address bar path pills from Art/Desktop/Paths/
+	PathPill m_pathThisPc;
+	std::array<PathPill, 3> m_pathDrives; // 0 = C:, 1 = D:, 2 = E:
 
 	// DriveRoot items (PASSWORD folder + ADMINISTRATOR file)
 	SpriteItem m_folderItem;
 	SpriteItem m_fileItem;
 
-	// FolderView component item using real art asset
+	// FolderView item (PASSWORD02 text file)
 	SpriteItem m_folderInnerFile;
 
 	// Windows-style right-click context menu popup window
@@ -143,6 +158,14 @@ private:
 	std::vector<ContextMenuItem> m_contextItems;
 	bool m_contextMenuClicked = false;
 	bool m_contextDeleteRequested = false;
+
+	// PASSWORD.TXT viewer popup window (2011.png / Fsociety.png)
+	sf::RenderWindow m_noteWindow;
+	int m_noteDriveIndex = -1;
+
+	// Password protection dialog for deleting protected ADMINISTRATOR files (Drive D / C)
+	PasswordDialog m_passwordDialog;
+	int m_passwordTargetDrive = -1;
 
 	std::optional<LevelLaunchRequest> m_pendingLaunch;
 };

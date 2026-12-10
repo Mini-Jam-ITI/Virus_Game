@@ -133,6 +133,7 @@
     <ClCompile Include="DriveExplorer.cpp" />
     <ClCompile Include="Enemy.cpp" />
     <ClCompile Include="MainMenu.cpp" />
+    <ClCompile Include="Password.cpp" />
     <ClCompile Include="Player.cpp" />
     <ClCompile Include="Source.cpp" />
     <ClCompile Include="Window.cpp" />
@@ -144,6 +145,7 @@
     <ClInclude Include="Enemy.h" />
     <ClInclude Include="HoverDetector.hpp" />
     <ClInclude Include="MainMenu.h" />
+    <ClInclude Include="Password.h" />
     <ClInclude Include="Player.h" />
     <ClInclude Include="Window.h" />
     <ClInclude Include="WindowRecognition.h" />

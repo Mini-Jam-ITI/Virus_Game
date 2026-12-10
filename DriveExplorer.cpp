@@ -55,24 +55,6 @@ namespace {
 		return metrics;
 	}
 
-	void DrawCenteredText(
-		sf::RenderWindow& window,
-		const sf::Font& font,
-		const std::string& str,
-		unsigned int charSize,
-		sf::Color color,
-		sf::Vector2f center,
-		sf::Text::Style style = sf::Text::Regular)
-	{
-		sf::Text text(font, str, charSize);
-		text.setFillColor(color);
-		text.setStyle(style);
-		const sf::FloatRect lb = text.getLocalBounds();
-		text.setOrigin({ lb.position.x + lb.size.x * 0.5f, lb.position.y + lb.size.y * 0.5f });
-		text.setPosition(center);
-		window.draw(text);
-	}
-
 	void DrawLeftAlignedText(
 		sf::RenderWindow& window,
 		const sf::Font& font,
@@ -95,26 +77,97 @@ namespace {
 bool DriveExplorer::load(const std::string& desktopDir, sf::Vector2f mainSize) {
 	m_mainSize = mainSize;
 	m_uiScale = mainSize.x / 1755.f;
+	m_scaleX = mainSize.x / 1920.f;
+	m_scaleY = mainSize.y / 1080.f;
 
 	bool ok = true;
 
-	if (!m_thisPcTex.loadFromFile(desktopDir + "this pc.png")) {
-		std::cerr << "Failed to load: " << desktopDir << "this pc.png" << std::endl;
+	// Main File Explorer background (with address bar space)
+	const std::string bgPath = desktopDir + "main bg.png";
+	if (!m_mainBgTex.loadFromFile(bgPath)) {
+		std::cerr << "Failed to load: " << bgPath << std::endl;
 		ok = false;
 	}
-	m_thisPcTex.setSmooth(true);
+	m_mainBgTex.setSmooth(true);
+	m_mainBg.setSize(mainSize);
+	m_mainBg.setTexture(&m_mainBgTex, true);
 
-	if (!m_driveNormalTex.loadFromFile(desktopDir + "driver 1.png")) {
-		std::cerr << "Failed to load: " << desktopDir << "driver 1.png" << std::endl;
+	// Per-drive icons from Art/Desktop/Drives/ (0 = C:, 1 = D:, 2 = E:)
+	const std::string drivesDir = "Art/Desktop/Drives/";
+	const std::array<std::pair<const char*, const char*>, 3> driveArt = {{
+		{ "driver c default.png", "driver c hovered.png" },
+		{ "driver d default.png", "driver d hovered.png" },
+		{ "driver e default.png", "driver e hovered.png" }
+	}};
+
+	for (std::size_t i = 0; i < m_driveIcons.size(); ++i) {
+		const std::string defPath = drivesDir + driveArt[i].first;
+		const std::string hovPath = drivesDir + driveArt[i].second;
+
+		if (!m_driveIcons[i].defaultTex.loadFromFile(defPath)) {
+			std::cerr << "Failed to load: " << defPath << std::endl;
+			ok = false;
+		}
+		m_driveIcons[i].defaultTex.setSmooth(true);
+		m_driveIcons[i].sprite.emplace(m_driveIcons[i].defaultTex);
+
+		if (!m_driveIcons[i].hover.loadHoverPng(hovPath)) {
+			std::cerr << "Failed to load: " << hovPath << std::endl;
+			ok = false;
+		}
+	}
+
+	// Address bar path pills from Art/Desktop/Paths/
+	const std::string pathsDir = "Art/Desktop/Paths/";
+	auto loadPathPill = [&](PathPill& pill, const std::string& defFile, const std::string& hovFile) {
+		if (!pill.defaultTex.loadFromFile(pathsDir + defFile)) {
+			std::cerr << "Failed to load: " << pathsDir << defFile << std::endl;
+			ok = false;
+		}
+		pill.defaultTex.setSmooth(true);
+		pill.sprite.emplace(pill.defaultTex);
+
+		if (!pill.hover.loadHoverPng(pathsDir + hovFile)) {
+			std::cerr << "Failed to load: " << pathsDir << hovFile << std::endl;
+			ok = false;
+		}
+	};
+
+	loadPathPill(m_pathThisPc,   "this PC default.png",      "this PC hoverd.png");
+	loadPathPill(m_pathDrives[0], "OS C DEFAULT.png",         "OS C HOVERD.png");
+	loadPathPill(m_pathDrives[1], "new volume d default.png", "new volume d hoverd.png");
+	loadPathPill(m_pathDrives[2], "windows e default.png",    "windows e hoverd.png");
+
+	const std::string pathPassFile = pathsDir + "PASSWORD text.png";
+	sf::Image pathPassImg;
+	if (pathPassImg.loadFromFile(pathPassFile)) {
+		if (m_pathPasswordTex.loadFromImage(pathPassImg)) {
+			m_pathPasswordTex.setSmooth(true);
+			m_pathPasswordSprite.emplace(m_pathPasswordTex);
+		}
+		// Extract the exact '>' chevron (left 14px) from PASSWORD text.png to use between path pills
+		const unsigned int chevW = std::min(14u, pathPassImg.getSize().x);
+		const unsigned int chevH = pathPassImg.getSize().y;
+		if (chevW > 0u && chevH > 0u &&
+			m_pathChevronTex.loadFromImage(pathPassImg, false, sf::IntRect({ 0, 0 }, { static_cast<int>(chevW), static_cast<int>(chevH) })))
+		{
+			m_pathChevronTex.setSmooth(true);
+			m_pathChevronSprite.emplace(m_pathChevronTex);
+		}
+	}
+	else {
+		std::cerr << "Failed to load: " << pathPassFile << std::endl;
 		ok = false;
 	}
-	m_driveNormalTex.setSmooth(true);
 
+	// Folder & file icons from Art/Desktop/Folders/
 	const std::string foldersDir = "Art/Desktop/Folders/";
-	const std::string folderNormalPath = foldersDir + "PASSWORD.png";
-	const std::string folderHoverPath  = foldersDir + "PASSWORD_With_OutLiner.png";
-	const std::string fileNormalPath   = foldersDir + "ADMINISTRATOR.png";
-	const std::string fileHoverPath    = foldersDir + "ADMINISTRATOR With Outliner.png";
+	const std::string folderNormalPath   = foldersDir + "PASSWORD.png";
+	const std::string folderHoverPath    = foldersDir + "PASSWORD_With_OutLiner.png";
+	const std::string fileNormalPath     = foldersDir + "ADMINISTRATOR.png";
+	const std::string fileHoverPath      = foldersDir + "ADMINISTRATOR With Outliner.png";
+	const std::string passFileNormalPath = foldersDir + "PASSWORD02.png";
+	const std::string passFileHoverPath  = foldersDir + "PASSWORD02OUTINER.png";
 
 	if (!m_folderNormalTex.loadFromFile(folderNormalPath)) {
 		std::cerr << "Failed to load: " << folderNormalPath << std::endl;
@@ -127,6 +180,12 @@ bool DriveExplorer::load(const std::string& desktopDir, sf::Vector2f mainSize) {
 		ok = false;
 	}
 	m_fileNormalTex.setSmooth(true);
+
+	if (!m_passwordFileNormalTex.loadFromFile(passFileNormalPath)) {
+		std::cerr << "Failed to load: " << passFileNormalPath << std::endl;
+		ok = false;
+	}
+	m_passwordFileNormalTex.setSmooth(true);
 
 	m_folderItem.normalSprite.emplace(m_folderNormalTex);
 	if (!m_folderItem.hover.loadHoverPng(folderHoverPath)) {
@@ -146,46 +205,26 @@ bool DriveExplorer::load(const std::string& desktopDir, sf::Vector2f mainSize) {
 	m_fileItem.hoverSize = fileMetrics.hoverSize;
 	m_fileItem.contentOffset = fileMetrics.contentOffset;
 
-	// Build the PASSWORD folder's text file sprites exclusively from Art/Desktop/Folders assets
-	// (uses the document icon from ADMINISTRATOR.png and hover highlight from ADMINISTRATOR With Outliner.png,
-	// without the baked-in "ADMINISTRATOR" text at the bottom so it reads as a text file)
-	sf::Image adminImg;
-	if (adminImg.loadFromFile(fileNormalPath)) {
-		const unsigned int iconH = std::min(430u, adminImg.getSize().y);
-		if (m_textFileNormalTex.loadFromImage(adminImg, false, sf::IntRect({ 0, 0 }, { static_cast<int>(adminImg.getSize().x), static_cast<int>(iconH) }))) {
-			m_textFileNormalTex.setSmooth(true);
-			m_folderInnerFile.normalSprite.emplace(m_textFileNormalTex);
-		}
+	m_folderInnerFile.normalSprite.emplace(m_passwordFileNormalTex);
+	if (!m_folderInnerFile.hover.loadHoverPng(passFileHoverPath)) {
+		std::cerr << "Failed to load: " << passFileHoverPath << std::endl;
+		ok = false;
 	}
-	sf::Image adminHoverImg;
-	if (adminHoverImg.loadFromFile(fileHoverPath)) {
-		const sf::Vector2u hSize = adminHoverImg.getSize();
-		if (hSize.x > 10u && hSize.y > 10u) {
-			const sf::Color bg = adminHoverImg.getPixel({ 5u, 5u });
-			const unsigned int clearStartY = std::min(468u, hSize.y);
-			const unsigned int clearEndY = std::min(526u, hSize.y);
-			for (unsigned int y = clearStartY; y < clearEndY; ++y) {
-				for (unsigned int x = 5u; x < hSize.x - 5u; ++x) {
-					adminHoverImg.setPixel({ x, y }, bg);
-				}
-			}
-			if (m_textFileHoverTex.loadFromImage(adminHoverImg)) {
-				m_textFileHoverTex.setSmooth(true);
-				m_folderInnerFile.hoverSprite.emplace(m_textFileHoverTex);
-			}
-		}
-	}
-	if (!m_folderInnerFile.normalSprite) {
-		m_folderInnerFile.normalSprite.emplace(m_fileNormalTex);
-	}
-	m_folderInnerFile.hoverSize = fileMetrics.hoverSize;
-	m_folderInnerFile.contentOffset = fileMetrics.contentOffset;
-	m_folderInnerFile.caption = "password.txt";
+	const HoverIconMetrics passFileMetrics = InspectHoverIcon(passFileHoverPath, { 133.f, 29.f });
+	m_folderInnerFile.hoverSize = passFileMetrics.hoverSize;
+	m_folderInnerFile.contentOffset = passFileMetrics.contentOffset;
 
-	m_thisPcBg.setSize(mainSize);
-	m_thisPcBg.setTexture(&m_thisPcTex, true);
+	// Notepad text file content art for PASSWORD.TXT
+	if (m_noteDDriveTex.loadFromFile(foldersDir + "2011.png")) {
+		m_noteDDriveTex.setSmooth(true);
+	}
+	if (m_noteCDriveTex.loadFromFile(foldersDir + "Fsociety.png")) {
+		m_noteCDriveTex.setSmooth(true);
+	}
 
-	// Load a standard Windows UI font for authentic File Explorer header & context menu text
+	m_passwordDialog.loadFont("BlockCraft.otf");
+
+	// Load a standard Windows UI font for the Windows right-click context menu
 	const std::array<const char*, 3> fontCandidates = {
 		"C:/Windows/Fonts/segoeui.ttf",
 		"C:/Windows/Fonts/arial.ttf",
@@ -197,55 +236,48 @@ bool DriveExplorer::load(const std::string& desktopDir, sf::Vector2f mainSize) {
 			break;
 		}
 	}
-	if (!m_hasFont) {
-		std::cerr << "Warning: Could not load a Windows system font for DriveExplorer UI." << std::endl;
-	}
 
 	// Configure the 3 drives: 0 = C:, 1 = D:, 2 = E:
-	// Start with only E: unlocked (single level, only ADMINISTRATOR file).
-	// Deleting E:'s ADMINISTRATOR unlocks D: (Level 1 in D Drive -> PASSWORD folder + ADMINISTRATOR file).
-	// Deleting D:'s ADMINISTRATOR unlocks C:.
+	// E: single level, only ADMINISTRATOR (no password). Deleting it unlocks D:.
+	// D: Level 1 -> PASSWORD folder (Level 2 -> PASSWORD02 -> 2011.png) + ADMINISTRATOR (password "2011"). Deleting it unlocks C:.
+	// C: same password-protected structure (password "Fsociety" from Fsociety.png).
 	m_drives[0] = {
 		"C:", "OS (C:)", "PASSWORD", "ADMINISTRATOR",
 		"Art/Levels/C Drive/Level 1/", "Art/Levels/C Drive/Level 2/",
+		"Fsociety",
 		true, false, false, false, false
 	};
 	m_drives[1] = {
-		"D:", "Data (D:)", "PASSWORD", "ADMINISTRATOR",
+		"D:", "New volume (D:)", "PASSWORD", "ADMINISTRATOR",
 		"Art/Levels/D Drive/Level 1/", "Art/Levels/D Drive/Level 2/",
+		"2011",
 		true, false, false, false, false
 	};
 	m_drives[2] = {
-		"E:", "Local Disk (E:)", "", "ADMINISTRATOR",
+		"E:", "Windows (E:)", "", "ADMINISTRATOR",
 		"Art/Levels/E Drive/Level 1/", "",
+		"",
 		false, true, false, false, false
 	};
-
-	m_driveIcons.clear();
-	m_driveIcons.reserve(m_drives.size());
-	for (std::size_t i = 0; i < m_drives.size(); ++i) {
-		m_driveIcons.emplace_back(m_driveNormalTex);
-		if (!m_driveIcons[i].hover.loadHoverPng(desktopDir + "driver 1 hoverd.png")) {
-			std::cerr << "Failed to load: " << desktopDir << "driver 1 hoverd.png" << std::endl;
-			ok = false;
-		}
-	}
 
 	buildLayouts();
 	return ok;
 }
 
 void DriveExplorer::buildLayouts() {
-	// 1. This PC drive icons (exact same placement as before)
-	const sf::Vector2f normalSize(m_driveNormalTex.getSize());
-	const float startX = m_mainSize.x * 0.18f + (normalSize.x * m_uiScale) * 0.5f;
-	const float rowY = m_mainSize.y * 0.19f + (normalSize.y * m_uiScale) * 0.5f;
+	// 1. This PC drive icons (all 319x82 from Art/Desktop/Drives/)
+	const sf::Vector2f driveTexSize(m_driveIcons[0].defaultTex.getSize());
+	const float startX = m_mainSize.x * 0.18f + (driveTexSize.x * m_uiScale) * 0.5f;
+	const float rowY = m_mainSize.y * 0.19f + (driveTexSize.y * m_uiScale) * 0.5f;
 	const float spacingX = 370.f * m_uiScale;
 
 	for (std::size_t i = 0; i < m_driveIcons.size(); ++i) {
-		m_driveIcons[i].sprite.setOrigin(normalSize * 0.5f);
-		m_driveIcons[i].sprite.setScale({ m_uiScale, m_uiScale });
-		m_driveIcons[i].sprite.setPosition({ startX + static_cast<float>(i) * spacingX, rowY });
+		if (m_driveIcons[i].sprite) {
+			const sf::Vector2f sz(m_driveIcons[i].defaultTex.getSize());
+			m_driveIcons[i].sprite->setOrigin(sz * 0.5f);
+			m_driveIcons[i].sprite->setScale({ m_uiScale, m_uiScale });
+			m_driveIcons[i].sprite->setPosition({ startX + static_cast<float>(i) * spacingX, rowY });
+		}
 
 		const int driveIdx = static_cast<int>(i);
 		m_driveIcons[i].click.setOnClick([this, driveIdx]() {
@@ -265,34 +297,44 @@ void DriveExplorer::buildLayouts() {
 				m_currentDrive = driveIdx;
 				m_view = ExplorerView::DriveRoot;
 				layoutDriveRootItems();
+				layoutAddressBar();
 				resetAllHovers();
 			}
 		});
 	}
 
-	// 2. Content area inside the File Explorer window
-	const float contentLeft = m_mainSize.x * 0.17f;
-	const float headerY = m_mainSize.y * 0.155f;
-
-	m_backButtonBounds = sf::FloatRect(
-		{ contentLeft, headerY },
-		{ 140.f * m_uiScale, 42.f * m_uiScale }
-	);
-	m_backClick.setOnClick([this]() {
+	// 2. Address bar path pill click handlers
+	m_pathThisPc.click.setOnClick([this]() {
+		if (m_view == ExplorerView::ThisPC) return;
 		closeContextMenu();
+		m_view = ExplorerView::ThisPC;
+		m_currentDrive = -1;
+		layoutAddressBar();
 		resetAllHovers();
-		if (m_view == ExplorerView::FolderView) {
-			m_view = ExplorerView::DriveRoot;
-		}
-		else if (m_view == ExplorerView::DriveRoot) {
-			m_view = ExplorerView::ThisPC;
-			m_currentDrive = -1;
-		}
 	});
 
+	for (std::size_t i = 0; i < m_pathDrives.size(); ++i) {
+		const int driveIdx = static_cast<int>(i);
+		m_pathDrives[i].click.setOnClick([this, driveIdx]() {
+			if (m_view == ExplorerView::FolderView && m_currentDrive == driveIdx) {
+				if (m_contextWindow.isOpen()) {
+					m_contextWindow.close();
+				}
+				m_contextItems.clear();
+				m_passwordDialog.close();
+				m_passwordTargetDrive = -1;
+				m_view = ExplorerView::DriveRoot;
+				layoutDriveRootItems();
+				layoutAddressBar();
+				resetAllHovers();
+			}
+		});
+	}
+
 	// 3. Inside-Drive & Inside-Folder click handlers and layouts
+	const float contentLeft = m_mainSize.x * 0.17f;
 	const float itemScale = 0.36f * m_uiScale;
-	const float tilesTop = m_mainSize.y * 0.24f;
+	const float tilesTop = m_mainSize.y * 0.21f;
 
 	m_folderItem.leftClick.setOnClick([this]() {
 		if (m_currentDrive < 0 || m_currentDrive >= static_cast<int>(m_drives.size())) return;
@@ -311,23 +353,21 @@ void DriveExplorer::buildLayouts() {
 		}
 		else {
 			m_view = ExplorerView::FolderView;
+			layoutAddressBar();
 			resetAllHovers();
 		}
 	});
 
 	layoutDriveRootItems();
+	layoutAddressBar();
 
-	// 4. Inside-Folder layout (text file inside PASSWORD folder using Art/Desktop/Folders assets)
+	// 4. Inside-Folder layout (PASSWORD02 text file inside PASSWORD folder)
 	m_folderInnerFile.bounds = sf::FloatRect({ contentLeft, tilesTop }, m_folderInnerFile.hoverSize * itemScale);
 	if (m_folderInnerFile.normalSprite) {
 		m_folderInnerFile.normalSprite->setScale({ itemScale, itemScale });
 		m_folderInnerFile.normalSprite->setPosition(
 			sf::Vector2f(contentLeft, tilesTop) + m_folderInnerFile.contentOffset * itemScale
 		);
-	}
-	if (m_folderInnerFile.hoverSprite) {
-		m_folderInnerFile.hoverSprite->setScale({ itemScale, itemScale });
-		m_folderInnerFile.hoverSprite->setPosition({ contentLeft, tilesTop });
 	}
 }
 
@@ -336,7 +376,7 @@ void DriveExplorer::layoutDriveRootItems() {
 	const float itemScale = 0.36f * m_uiScale;
 	const float tileW = m_folderItem.hoverSize.x * itemScale;
 	const float tileGap = 45.f * m_uiScale;
-	const float tilesTop = m_mainSize.y * 0.24f;
+	const float tilesTop = m_mainSize.y * 0.21f;
 
 	auto positionSpriteItem = [&](SpriteItem& item, sf::Vector2f topLeft) {
 		item.bounds = sf::FloatRect(topLeft, item.hoverSize * itemScale);
@@ -356,6 +396,50 @@ void DriveExplorer::layoutDriveRootItems() {
 	}
 	else {
 		positionSpriteItem(m_fileItem, { contentLeft, tilesTop });
+	}
+}
+
+void DriveExplorer::layoutAddressBar() {
+	// White address bar in main bg.png (1920x1080): x = 303..1517, y = 66..106 (center Y = 86)
+	const float barStartX = 315.f * m_scaleX;
+	const float barCenterY = 86.f * m_scaleY;
+	const float gapX = 10.f * m_scaleX;
+
+	auto placePill = [&](PathPill& pill, float x) -> float {
+		const sf::Vector2f sz(pill.defaultTex.getSize());
+		const sf::Vector2f scaled(sz.x * m_scaleX, sz.y * m_scaleY);
+		const float y = barCenterY - scaled.y * 0.5f;
+		pill.bounds = sf::FloatRect({ x, y }, scaled);
+		if (pill.sprite) {
+			pill.sprite->setScale({ m_scaleX, m_scaleY });
+			pill.sprite->setPosition({ x, y });
+		}
+		return x + scaled.x;
+	};
+
+	float curX = placePill(m_pathThisPc, barStartX);
+
+	if (m_pathChevronSprite) {
+		const sf::Vector2f chevSz(m_pathChevronTex.getSize());
+		const sf::Vector2f chevScaled(chevSz.x * m_scaleX, chevSz.y * m_scaleY);
+		curX += gapX;
+		m_pathChevronSprite->setScale({ m_scaleX, m_scaleY });
+		m_pathChevronSprite->setPosition({ curX, barCenterY - chevScaled.y * 0.5f });
+		curX += chevScaled.x + gapX;
+	}
+	else {
+		curX += gapX * 2.f;
+	}
+
+	if (m_currentDrive >= 0 && m_currentDrive < static_cast<int>(m_pathDrives.size())) {
+		curX = placePill(m_pathDrives[m_currentDrive], curX);
+	}
+
+	if (m_pathPasswordSprite) {
+		const sf::Vector2f passSz(m_pathPasswordTex.getSize());
+		const sf::Vector2f passScaled(passSz.x * m_scaleX, passSz.y * m_scaleY);
+		m_pathPasswordSprite->setScale({ m_scaleX, m_scaleY });
+		m_pathPasswordSprite->setPosition({ curX + gapX, barCenterY - passScaled.y * 0.5f });
 	}
 }
 
@@ -386,20 +470,28 @@ std::optional<LevelLaunchRequest> DriveExplorer::handleMainEvent(const sf::Event
 		}
 	}
 
+	// Handle clickable path breadcrumbs in the address bar
+	if (m_view != ExplorerView::ThisPC) {
+		if (m_pathThisPc.click.handleEventBounds(event, m_pathThisPc.bounds, mainWindow)) {
+			return m_pendingLaunch;
+		}
+	}
+	if (m_view == ExplorerView::FolderView && m_currentDrive >= 0 && m_currentDrive < static_cast<int>(m_pathDrives.size())) {
+		if (m_pathDrives[m_currentDrive].click.handleEventBounds(event, m_pathDrives[m_currentDrive].bounds, mainWindow)) {
+			return m_pendingLaunch;
+		}
+	}
+
 	if (m_view == ExplorerView::ThisPC) {
 		for (std::size_t i = 0; i < m_driveIcons.size(); ++i) {
-			if (m_drives[i].unlocked) {
-				if (m_driveIcons[i].click.handleEvent(event, m_driveIcons[i].sprite, mainWindow)) {
+			if (m_drives[i].unlocked && m_driveIcons[i].sprite) {
+				if (m_driveIcons[i].click.handleEvent(event, *m_driveIcons[i].sprite, mainWindow)) {
 					break;
 				}
 			}
 		}
 	}
 	else if (m_view == ExplorerView::DriveRoot) {
-		if (m_backClick.handleEventBounds(event, m_backButtonBounds, mainWindow)) {
-			return m_pendingLaunch;
-		}
-
 		if (m_currentDrive >= 0 && m_drives[m_currentDrive].hasFolder) {
 			if (m_folderItem.leftClick.handleEventBounds(event, m_folderItem.bounds, mainWindow)) {
 				return m_pendingLaunch;
@@ -418,14 +510,57 @@ std::optional<LevelLaunchRequest> DriveExplorer::handleMainEvent(const sf::Event
 		}
 	}
 	else if (m_view == ExplorerView::FolderView) {
-		m_backClick.handleEventBounds(event, m_backButtonBounds, mainWindow);
+		if (const auto* pressed = event.getIf<sf::Event::MouseButtonPressed>()) {
+			if (pressed->button == sf::Mouse::Button::Left) {
+				const sf::Vector2f worldPos = mainWindow.mapPixelToCoords(pressed->position);
+				if (m_folderInnerFile.bounds.contains(worldPos)) {
+					openPasswordNoteWindow(mainWindow);
+				}
+			}
+		}
 	}
 
 	return m_pendingLaunch;
 }
 
+void DriveExplorer::openPasswordNoteWindow(sf::RenderWindow& mainWindow) {
+	closePasswordNoteWindow();
+
+	const sf::Texture* noteTex = (m_currentDrive == 0) ? &m_noteCDriveTex : &m_noteDDriveTex;
+	if (noteTex->getSize().x == 0u || noteTex->getSize().y == 0u) return;
+
+	m_noteDriveIndex = m_currentDrive;
+
+	const sf::Vector2u desktop = sf::VideoMode::getDesktopMode().size;
+	const float noteScale = std::min(0.68f, std::min(
+		(desktop.x * 0.65f) / static_cast<float>(noteTex->getSize().x),
+		(desktop.y * 0.65f) / static_cast<float>(noteTex->getSize().y)
+	));
+	const unsigned int winW = static_cast<unsigned int>(noteTex->getSize().x * noteScale);
+	const unsigned int winH = static_cast<unsigned int>(noteTex->getSize().y * noteScale);
+
+	m_noteWindow.create(sf::VideoMode({ winW, winH }), "PASSWORD.TXT", sf::Style::Titlebar | sf::Style::Close);
+	m_noteWindow.setPosition({
+		static_cast<int>((desktop.x - winW) / 2u),
+		static_cast<int>((desktop.y - winH) / 2u)
+	});
+	m_noteWindow.setFramerateLimit(60);
+	SetWindowOwner(m_noteWindow, mainWindow);
+	m_noteWindow.requestFocus();
+}
+
+void DriveExplorer::closePasswordNoteWindow() {
+	if (m_noteWindow.isOpen()) {
+		m_noteWindow.close();
+	}
+	m_noteDriveIndex = -1;
+}
+
 void DriveExplorer::openContextMenu(sf::RenderWindow& mainWindow, sf::Vector2i desktopClickPos) {
-	closeContextMenu();
+	if (m_contextWindow.isOpen()) {
+		m_contextWindow.close();
+	}
+	m_contextItems.clear();
 
 	const float menuScale = std::clamp(m_uiScale, 0.85f, 1.3f);
 	const unsigned int menuW = static_cast<unsigned int>(215.f * menuScale);
@@ -453,7 +588,6 @@ void DriveExplorer::openContextMenu(sf::RenderWindow& mainWindow, sf::Vector2i d
 		{ "Properties",    false, false, false }
 	}};
 
-	m_contextItems.clear();
 	m_contextItems.reserve(defs.size());
 
 	float curY = padY;
@@ -505,16 +639,46 @@ void DriveExplorer::openContextMenu(sf::RenderWindow& mainWindow, sf::Vector2i d
 }
 
 void DriveExplorer::pollContextMenuEvents(sf::RenderWindow& mainWindow) {
+	if (m_passwordDialog.isOpen()) {
+		PasswordDialogResult res = m_passwordDialog.pollEvents(mainWindow);
+		if (res == PasswordDialogResult::Accepted) {
+			deleteDriveFile(m_passwordTargetDrive);
+			m_passwordTargetDrive = -1;
+		}
+		else if (res == PasswordDialogResult::Cancelled) {
+			m_passwordTargetDrive = -1;
+		}
+	}
+
+	if (m_noteWindow.isOpen()) {
+		while (const auto event = m_noteWindow.pollEvent()) {
+			if (event->is<sf::Event::Closed>()) {
+				closePasswordNoteWindow();
+				mainWindow.requestFocus();
+				break;
+			}
+			else if (const auto* keyPressed = event->getIf<sf::Event::KeyPressed>()) {
+				if (keyPressed->code == sf::Keyboard::Key::Escape) {
+					closePasswordNoteWindow();
+					mainWindow.requestFocus();
+					break;
+				}
+			}
+		}
+	}
+
 	if (!m_contextWindow.isOpen()) return;
 
 	while (const auto event = m_contextWindow.pollEvent()) {
 		if (event->is<sf::Event::Closed>()) {
-			closeContextMenu();
+			m_contextWindow.close();
+			m_contextItems.clear();
 			return;
 		}
 		else if (const auto* keyPressed = event->getIf<sf::Event::KeyPressed>()) {
 			if (keyPressed->code == sf::Keyboard::Key::Escape) {
-				closeContextMenu();
+				m_contextWindow.close();
+				m_contextItems.clear();
 				mainWindow.requestFocus();
 				return;
 			}
@@ -539,28 +703,38 @@ void DriveExplorer::pollContextMenuEvents(sf::RenderWindow& mainWindow) {
 			bool shouldDelete = m_contextDeleteRequested;
 			m_contextMenuClicked = false;
 			m_contextDeleteRequested = false;
-			if (shouldDelete) {
-				deleteCurrentDriveFile();
+			m_contextWindow.close();
+			m_contextItems.clear();
+
+			if (shouldDelete && m_currentDrive >= 0 && m_currentDrive < static_cast<int>(m_drives.size())) {
+				const DriveState& d = m_drives[m_currentDrive];
+				if (!d.requiredPassword.empty()) {
+					m_passwordTargetDrive = m_currentDrive;
+					m_passwordDialog.open(mainWindow, d.requiredPassword, "Delete " + d.fileName);
+					return;
+				}
+				else {
+					deleteDriveFile(m_currentDrive);
+				}
 			}
-			closeContextMenu();
 			mainWindow.requestFocus();
 			return;
 		}
 	}
 }
 
-void DriveExplorer::deleteCurrentDriveFile() {
-	if (m_currentDrive < 0 || m_currentDrive >= static_cast<int>(m_drives.size())) return;
+void DriveExplorer::deleteDriveFile(int driveIndex) {
+	if (driveIndex < 0 || driveIndex >= static_cast<int>(m_drives.size())) return;
 
-	DriveState& d = m_drives[m_currentDrive];
+	DriveState& d = m_drives[driveIndex];
 	if (d.fileDeleted) return;
 
 	d.fileDeleted = true;
 	m_fileItem.hover.reset();
 
 	// Deleting the drive's file completes the drive and unlocks the next drive (E -> D -> C)
-	if (m_currentDrive - 1 >= 0) {
-		m_drives[m_currentDrive - 1].unlocked = true;
+	if (driveIndex - 1 >= 0) {
+		m_drives[driveIndex - 1].unlocked = true;
 	}
 }
 
@@ -580,6 +754,7 @@ void DriveExplorer::onLevelCompleted(int driveIndex, int levelNumber) {
 		m_view = ExplorerView::FolderView;
 	}
 
+	layoutAddressBar();
 	closeContextMenu();
 	resetAllHovers();
 }
@@ -588,22 +763,39 @@ void DriveExplorer::update(const sf::RenderWindow& mainWindow) {
 	const sf::Vector2i mousePixel = sf::Mouse::getPosition(mainWindow);
 	const sf::Vector2f mouseWorld = mainWindow.mapPixelToCoords(mousePixel);
 
+	// Update address bar breadcrumb hover states
+	if (m_view != ExplorerView::ThisPC && m_pathThisPc.sprite) {
+		m_pathThisPc.hover.updateBounds(m_pathThisPc.bounds, mouseWorld);
+	}
+	else {
+		m_pathThisPc.hover.reset();
+	}
+
+	for (std::size_t i = 0; i < m_pathDrives.size(); ++i) {
+		if (m_view == ExplorerView::FolderView && m_currentDrive == static_cast<int>(i)) {
+			m_pathDrives[i].hover.updateBounds(m_pathDrives[i].bounds, mouseWorld);
+		}
+		else {
+			m_pathDrives[i].hover.reset();
+		}
+	}
+
 	if (m_view == ExplorerView::ThisPC) {
 		for (std::size_t i = 0; i < m_driveIcons.size(); ++i) {
+			if (!m_driveIcons[i].sprite) continue;
 			if (m_drives[i].unlocked) {
-				m_driveIcons[i].hover.updateSwap(m_driveIcons[i].sprite, m_driveNormalTex, mainWindow, true);
-				m_driveIcons[i].sprite.setOrigin(sf::Vector2f(m_driveIcons[i].sprite.getTexture().getSize()) * 0.5f);
-				m_driveIcons[i].sprite.setColor(sf::Color::White);
+				m_driveIcons[i].hover.updateSwap(*m_driveIcons[i].sprite, m_driveIcons[i].defaultTex, mainWindow, true);
+				m_driveIcons[i].sprite->setOrigin(sf::Vector2f(m_driveIcons[i].sprite->getTexture().getSize()) * 0.5f);
+				m_driveIcons[i].sprite->setColor(sf::Color::White);
 			}
 			else {
-				m_driveIcons[i].hover.resetSwap(m_driveIcons[i].sprite, m_driveNormalTex, true);
-				m_driveIcons[i].sprite.setOrigin(sf::Vector2f(m_driveIcons[i].sprite.getTexture().getSize()) * 0.5f);
-				m_driveIcons[i].sprite.setColor(sf::Color(175, 175, 175, 185));
+				m_driveIcons[i].hover.resetSwap(*m_driveIcons[i].sprite, m_driveIcons[i].defaultTex, true);
+				m_driveIcons[i].sprite->setOrigin(sf::Vector2f(m_driveIcons[i].sprite->getTexture().getSize()) * 0.5f);
+				m_driveIcons[i].sprite->setColor(sf::Color(185, 185, 185, 180));
 			}
 		}
 	}
 	else if (m_view == ExplorerView::DriveRoot) {
-		m_backHover.updateBounds(m_backButtonBounds, mouseWorld);
 		if (m_currentDrive >= 0 && m_drives[m_currentDrive].hasFolder) {
 			m_folderItem.hover.updateBounds(m_folderItem.bounds, mouseWorld);
 		}
@@ -618,7 +810,6 @@ void DriveExplorer::update(const sf::RenderWindow& mainWindow) {
 		}
 	}
 	else if (m_view == ExplorerView::FolderView) {
-		m_backHover.updateBounds(m_backButtonBounds, mouseWorld);
 		m_folderInnerFile.hover.updateBounds(m_folderInnerFile.bounds, mouseWorld);
 	}
 
@@ -633,36 +824,44 @@ void DriveExplorer::update(const sf::RenderWindow& mainWindow) {
 	}
 }
 
+void DriveExplorer::drawAddressBar(sf::RenderWindow& window) const {
+	auto drawPill = [&](const PathPill& pill) {
+		if (pill.hover.isHovered() && pill.hover.hasHoverPng()) {
+			pill.hover.drawOverlay(window);
+		}
+		else if (pill.sprite) {
+			window.draw(*pill.sprite);
+		}
+	};
+
+	drawPill(m_pathThisPc);
+
+	if (m_view == ExplorerView::DriveRoot || m_view == ExplorerView::FolderView) {
+		if (m_pathChevronSprite) {
+			window.draw(*m_pathChevronSprite);
+		}
+		if (m_currentDrive >= 0 && m_currentDrive < static_cast<int>(m_pathDrives.size())) {
+			drawPill(m_pathDrives[m_currentDrive]);
+		}
+	}
+
+	if (m_view == ExplorerView::FolderView && m_pathPasswordSprite) {
+		window.draw(*m_pathPasswordSprite);
+	}
+}
+
 void DriveExplorer::drawMain(sf::RenderWindow& mainWindow) const {
-	mainWindow.draw(m_thisPcBg);
+	mainWindow.draw(m_mainBg);
+	drawAddressBar(mainWindow);
 
 	if (m_view == ExplorerView::ThisPC) {
-		for (std::size_t i = 0; i < m_driveIcons.size(); ++i) {
-			mainWindow.draw(m_driveIcons[i].sprite);
-
-			if (m_hasFont) {
-				const sf::FloatRect gb = m_driveIcons[i].sprite.getGlobalBounds();
-				const DriveState& d = m_drives[i];
-				std::string status = d.fileDeleted ? "Completed" : (d.unlocked ? "Open" : "Locked");
-				sf::Color statusColor = d.fileDeleted
-					? sf::Color(35, 130, 55)
-					: (d.unlocked ? sf::Color(30, 100, 175) : sf::Color(130, 130, 130));
-
-				const unsigned int labelSize = static_cast<unsigned int>(std::max(13.f, 17.f * m_uiScale));
-				DrawCenteredText(
-					mainWindow,
-					m_font,
-					d.displayName + " - " + status,
-					labelSize,
-					statusColor,
-					{ gb.position.x + gb.size.x * 0.5f, gb.position.y + gb.size.y + 18.f * m_uiScale },
-					sf::Text::Bold
-				);
+		for (const DriveIcon& icon : m_driveIcons) {
+			if (icon.sprite) {
+				mainWindow.draw(*icon.sprite);
 			}
 		}
 	}
 	else if (m_view == ExplorerView::DriveRoot) {
-		drawHeaderBar(mainWindow);
 		if (m_currentDrive >= 0 && m_drives[m_currentDrive].hasFolder) {
 			drawSpriteItem(mainWindow, m_folderItem);
 		}
@@ -672,36 +871,35 @@ void DriveExplorer::drawMain(sf::RenderWindow& mainWindow) const {
 		}
 	}
 	else if (m_view == ExplorerView::FolderView) {
-		drawHeaderBar(mainWindow);
 		drawSpriteItem(mainWindow, m_folderInnerFile);
 	}
 }
 
 void DriveExplorer::drawSpriteItem(sf::RenderWindow& window, const SpriteItem& item) const {
-	if (item.hover.isHovered()) {
-		if (item.hoverSprite) {
-			window.draw(*item.hoverSprite);
-		}
-		else if (item.hover.hasHoverPng()) {
-			item.hover.drawOverlay(window);
-		}
-		else if (item.normalSprite) {
-			window.draw(*item.normalSprite);
-		}
+	if (item.hover.isHovered() && item.hover.hasHoverPng()) {
+		item.hover.drawOverlay(window);
 	}
 	else if (item.normalSprite) {
 		window.draw(*item.normalSprite);
 	}
-
-	if (!item.caption.empty() && m_hasFont) {
-		const unsigned int fontSize = static_cast<unsigned int>(std::max(14.f, 19.f * m_uiScale));
-		const float captionX = item.bounds.position.x + item.bounds.size.x * 0.5f;
-		const float captionY = item.bounds.position.y + item.bounds.size.y * 0.92f;
-		DrawCenteredText(window, m_font, item.caption, fontSize, sf::Color(20, 20, 20), { captionX, captionY }, sf::Text::Bold);
-	}
 }
 
 void DriveExplorer::drawContextMenu() {
+	if (m_passwordDialog.isOpen()) {
+		m_passwordDialog.render();
+	}
+
+	if (m_noteWindow.isOpen()) {
+		const sf::Texture* noteTex = (m_noteDriveIndex == 0) ? &m_noteCDriveTex : &m_noteDDriveTex;
+		m_noteWindow.clear(sf::Color(200, 210, 220));
+		if (noteTex->getSize().x > 0u && noteTex->getSize().y > 0u) {
+			sf::RectangleShape noteRect(sf::Vector2f(m_noteWindow.getSize()));
+			noteRect.setTexture(noteTex, true);
+			m_noteWindow.draw(noteRect);
+		}
+		m_noteWindow.display();
+	}
+
 	if (!m_contextWindow.isOpen()) return;
 
 	const float menuScale = std::clamp(m_uiScale, 0.85f, 1.3f);
@@ -756,7 +954,6 @@ void DriveExplorer::drawContextMenu() {
 			);
 		}
 
-		// Subtle Windows trash icon indicator on the Delete row
 		if (item.isDelete) {
 			const float gx = item.bounds.position.x + 10.f * menuScale;
 			const float gy = item.bounds.position.y + item.bounds.size.y * 0.5f - 6.f * menuScale;
@@ -777,70 +974,17 @@ void DriveExplorer::drawContextMenu() {
 	m_contextWindow.display();
 }
 
-void DriveExplorer::drawHeaderBar(sf::RenderWindow& window) const {
-	// Back button
-	sf::RectangleShape backRect(m_backButtonBounds.size);
-	backRect.setPosition(m_backButtonBounds.position);
-	if (m_backHover.isHovered()) {
-		backRect.setFillColor(sf::Color(229, 243, 255));
-		backRect.setOutlineColor(sf::Color(153, 209, 255));
-	}
-	else {
-		backRect.setFillColor(sf::Color(248, 245, 224));
-		backRect.setOutlineColor(sf::Color(195, 190, 165));
-	}
-	backRect.setOutlineThickness(1.5f);
-	window.draw(backRect);
-
-	const unsigned int fontSize = static_cast<unsigned int>(std::max(14.f, 18.f * m_uiScale));
-
-	if (m_hasFont) {
-		const std::string backLabel = (m_view == ExplorerView::FolderView && m_currentDrive >= 0)
-			? ("<  " + m_drives[m_currentDrive].letter)
-			: "<  This PC";
-
-		DrawCenteredText(
-			window,
-			m_font,
-			backLabel,
-			fontSize,
-			sf::Color(40, 40, 40),
-			{
-				m_backButtonBounds.position.x + m_backButtonBounds.size.x * 0.5f,
-				m_backButtonBounds.position.y + m_backButtonBounds.size.y * 0.5f
-			},
-			sf::Text::Bold
-		);
-
-		// Breadcrumb path bar
-		std::string breadcrumb = "This PC";
-		if (m_currentDrive >= 0 && m_currentDrive < static_cast<int>(m_drives.size())) {
-			const DriveState& d = m_drives[m_currentDrive];
-			breadcrumb += "   >   " + d.displayName;
-			if (m_view == ExplorerView::FolderView) {
-				breadcrumb += "   >   " + d.folderName;
-			}
-			if (d.fileDeleted) {
-				breadcrumb += "   [Drive Completed]";
-			}
-		}
-
-		const float crumbX = m_backButtonBounds.position.x + m_backButtonBounds.size.x + 22.f * m_uiScale;
-		const float crumbY = m_backButtonBounds.position.y + m_backButtonBounds.size.y * 0.5f;
-		const sf::Color crumbColor = (m_currentDrive >= 0 && m_drives[m_currentDrive].fileDeleted)
-			? sf::Color(30, 125, 50)
-			: sf::Color(55, 55, 55);
-
-		DrawLeftAlignedText(window, m_font, breadcrumb, fontSize, crumbColor, { crumbX, crumbY }, sf::Text::Bold);
-	}
-}
-
 void DriveExplorer::resetAllHovers() {
 	for (DriveIcon& icon : m_driveIcons) {
-		icon.hover.resetSwap(icon.sprite, m_driveNormalTex, true);
-		icon.sprite.setOrigin(sf::Vector2f(icon.sprite.getTexture().getSize()) * 0.5f);
+		if (icon.sprite) {
+			icon.hover.resetSwap(*icon.sprite, icon.defaultTex, true);
+			icon.sprite->setOrigin(sf::Vector2f(icon.sprite->getTexture().getSize()) * 0.5f);
+		}
 	}
-	m_backHover.reset();
+	m_pathThisPc.hover.reset();
+	for (PathPill& pill : m_pathDrives) {
+		pill.hover.reset();
+	}
 	m_folderItem.hover.reset();
 	m_fileItem.hover.reset();
 	m_folderInnerFile.hover.reset();
@@ -854,8 +998,11 @@ void DriveExplorer::closeContextMenu() {
 		m_contextWindow.close();
 	}
 	m_contextItems.clear();
+	m_passwordDialog.close();
+	m_passwordTargetDrive = -1;
+	closePasswordNoteWindow();
 }
 
 bool DriveExplorer::isContextMenuOpen() const {
-	return m_contextWindow.isOpen();
+	return m_contextWindow.isOpen() || m_noteWindow.isOpen() || m_passwordDialog.isOpen();
 }
