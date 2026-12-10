@@ -2,7 +2,8 @@
 #include <SFML/Graphics.hpp>
 #include <math.h>
 #include <cmath>
-#include <array> 
+#include <array>
+#include <filesystem>
 
 #include "WindowRecognition.h"
 #include "Window.h"
@@ -10,6 +11,7 @@
 #include "ClickDetector.hpp"
 #include "HoverDetector.hpp"
 #include "MainMenu.h"
+#include "DriveExplorer.h"
 
 using namespace sf;
 using namespace std;
@@ -244,9 +246,21 @@ sf::Image BuildHitboxOutline(const sf::Image& src, unsigned int thickness = 2) {
 	return outline;
 }
 
+std::size_t CountLevelWindows(const std::string& levelDir) {
+	std::size_t count = 0;
+	while (std::filesystem::exists(levelDir + std::to_string(count + 1) + ".png")) {
+		++count;
+	}
+	return count;
+}
+
 void LoadLevel(LevelAssets& level, const std::string& levelDir, std::size_t windowCount) {
-	if (!level.bgTexture.loadFromFile(levelDir + "bg.png")) {
-		cerr << "Failed to load: " << levelDir << "bg.png" << endl;
+	std::string bgPath = std::filesystem::exists(levelDir + "bg.png")
+		? (levelDir + "bg.png")
+		: "Art/Levels/E Drive/Level 1/bg.png";
+
+	if (!level.bgTexture.loadFromFile(bgPath)) {
+		cerr << "Failed to load: " << bgPath << endl;
 	}
 	level.bgTexture.setSmooth(true);
 
@@ -369,10 +383,16 @@ struct FireGoal {
 				);
 
 				int y = static_cast<int>(texSize.y) - 1;
-				while (y >= 0 && img.getPixel({ sampleX, static_cast<unsigned int>(y) }).a > 128) {
+				// Skip any thin transparent margin at the bottom edge of the image
+				while (y >= 0 && img.getPixel({ sampleX, static_cast<unsigned int>(y) }).a <= 128) {
 					--y;
 				}
-				floorY = imgTopLocalY + static_cast<float>(y + 1) * scale;
+				if (y >= 0) {
+					while (y >= 0 && img.getPixel({ sampleX, static_cast<unsigned int>(y) }).a > 128) {
+						--y;
+					}
+					floorY = imgTopLocalY + static_cast<float>(y + 1) * scale;
+				}
 			}
 		}
 
@@ -462,6 +482,7 @@ void RenderLevel(
 
 void SpawnPlayerInWindow0(
 	std::vector<sf::RenderWindow>& windows,
+	const LevelAssets& level,
 	Player& player,
 	sf::RenderWindow*& currentWindow,
 	sf::Vector2i& lastWindowPos,
@@ -484,6 +505,18 @@ void SpawnPlayerInWindow0(
 		winPos.y + 80.f
 	);
 
+	// If the default spawn overlaps a ceiling/wall, scan downward for clear space
+	if (HitsLevelSolid(*currentWindow, 0, level, player.getHitboxAt(spawnPos))) {
+		float maxY = winPos.y + winSize.y - playerSize.y;
+		for (float y = winPos.y + 84.f; y <= maxY; y += 4.f) {
+			sf::Vector2f candidate(spawnPos.x, y);
+			if (!HitsLevelSolid(*currentWindow, 0, level, player.getHitboxAt(candidate))) {
+				spawnPos = candidate;
+				break;
+			}
+		}
+	}
+
 	player.setPosition(spawnPos);
 	player.setVelocityY(0.f);
 	player.setGrounded(false);
@@ -503,7 +536,8 @@ int main() {
 	sf::RenderWindow* currentWindow = nullptr;
 	sf::Vector2i lastWindowPos(0, 0);
 	bool allowWindowSwitch = false;
-	int activeDrive = -1; // -1 = none open, 2 = E:, 1 = D:, 0 = C:
+	int activeDrive = -1;       // -1 = no level active, 2 = E:, 1 = D:, 0 = C:
+	int activeLevelNumber = 0;  // 1 = opening drive, 2 = opening internal folder
 
 	sf::Vector2f playerSize(80.f, 70.f);
 	Player player({ 0.f, 0.f }, playerSize, 300.f);
@@ -514,21 +548,6 @@ int main() {
 	LevelAssets currentLevel;
 	FireGoal fireGoal;
 	fireGoal.load("Art/Animation/Fire/");
-
-	// Desktop "This PC" background and clickable drive icon
-	const std::string desktopDir = "Art/Desktop/This PC/";
-
-	sf::Texture thisPcTex;
-	if (!thisPcTex.loadFromFile(desktopDir + "this pc.png")) {
-		cerr << "Failed to load: " << desktopDir << "this pc.png" << endl;
-	}
-	thisPcTex.setSmooth(true);
-
-	sf::Texture driveNormalTex;
-	if (!driveNormalTex.loadFromFile(desktopDir + "driver 1.png")) {
-		cerr << "Failed to load: " << desktopDir << "driver 1.png" << endl;
-	}
-	driveNormalTex.setSmooth(true);
 
 	sf::Vector2f mainSize(mainWindow.getSize());
 
@@ -541,88 +560,54 @@ int main() {
 	MainMenu mainMenu;
 	mainMenu.load("Art/menu_assets/", mainSize);
 
-	sf::RectangleShape thisPcBg(mainSize);
-	thisPcBg.setTexture(&thisPcTex, true);
+	DriveExplorer driveExplorer;
+	driveExplorer.load("Art/Desktop/This PC/", mainSize);
 
-	struct DriveIcon {
-		sf::Sprite sprite;
-		HoverDetector hover;
-		ClickDetector click;
-		bool clickable = false;
-
-		explicit DriveIcon(const sf::Texture& tex)
-			: sprite(tex), click(sf::Mouse::Button::Left) {}
-	};
-
-	float uiScale = mainSize.x / 1755.f;
-	sf::Vector2f normalSize(driveNormalTex.getSize());
-	float startX = mainSize.x * 0.18f + (normalSize.x * uiScale) * 0.5f;
-	float rowY = mainSize.y * 0.19f + (normalSize.y * uiScale) * 0.5f;
-	float spacingX = 370.f * uiScale; // wider than hovered width (319px) so icons never overlap
-
-	// 0 = C:, 1 = D:, 2 = E:
-	std::array<DriveIcon, 3> drives = {
-		DriveIcon(driveNormalTex),
-		DriveIcon(driveNormalTex),
-		DriveIcon(driveNormalTex)
-	};
-
-	for (std::size_t i = 0; i < drives.size(); ++i) {
-		drives[i].sprite.setOrigin(normalSize * 0.5f);
-		drives[i].sprite.setScale({ uiScale, uiScale });
-		drives[i].sprite.setPosition({ startX + static_cast<float>(i) * spacingX, rowY });
-
-		if (!drives[i].hover.loadHoverPng(desktopDir + "driver 1 hoverd.png")) {
-			cerr << "Failed to load: " << desktopDir << "driver 1 hoverd.png" << endl;
-		}
-	}
-
-	auto resetAllDriveHovers = [&]() {
-		for (DriveIcon& drive : drives) {
-			drive.hover.resetSwap(drive.sprite, driveNormalTex, true);
-			drive.sprite.setOrigin(sf::Vector2f(drive.sprite.getTexture().getSize()) * 0.5f);
-		}
-	};
-
-	auto openDriveLevel = [&](int driveIndex, const std::string& levelDir, const std::vector<std::string>& titles) {
+	auto launchLevel = [&](const LevelLaunchRequest& req) {
 		if (activeDrive != -1) return;
-		activeDrive = driveIndex;
+		activeDrive = req.driveIndex;
+		activeLevelNumber = req.levelNumber;
 
-		resetAllDriveHovers();
+		driveExplorer.closeContextMenu();
+		driveExplorer.resetAllHovers();
 
-		// Use the drive's own art folder if it exists; fall back to E Drive Level 1 until added
-		std::string dirToLoad = std::filesystem::exists(levelDir + "bg.png")
-			? levelDir
-			: "Art/Levels/E Drive/Level 1/";
+		// Use the target level folder if its art exists; otherwise fall back to E Drive art
+		std::string dirToLoad = std::filesystem::exists(req.levelDir + "1.png")
+			? req.levelDir
+			: req.fallbackDir;
+
+		std::size_t windowCount = CountLevelWindows(dirToLoad);
+		if (windowCount == 0) {
+			windowCount = 4;
+		}
+
+		std::vector<std::string> titles;
+		titles.reserve(windowCount);
+		for (std::size_t i = 0; i < windowCount; ++i) {
+			titles.push_back(req.windowTitlePrefix + std::to_string(i + 1));
+		}
 
 		windows = createRandomWindows(titles.size(), titles, { 500u, 500u });
 		for (sf::RenderWindow& win : windows) {
 			SetWindowOwner(win, mainWindow);
 		}
 
+		// D Drive Level 2 only: spawn the first window near bottom-middle, slightly left and slightly above the bottom
+		if (req.driveIndex == 1 && req.levelNumber == 2 && !windows.empty()) {
+			sf::Vector2u desktop = sf::VideoMode::getDesktopMode().size;
+			sf::Vector2u win0Size = windows[0].getSize();
+			int posX = std::max(0, static_cast<int>((static_cast<float>(desktop.x) - static_cast<float>(win0Size.x)) * 0.5f - static_cast<float>(desktop.x) * 0.08f));
+			int posY = std::max(0, static_cast<int>(desktop.y) - static_cast<int>(win0Size.y) - static_cast<int>(static_cast<float>(desktop.y) * 0.11f));
+			windows[0].setPosition({ posX, posY });
+		}
+
 		LoadLevel(currentLevel, dirToLoad, windows.size());
-		SpawnPlayerInWindow0(windows, player, currentWindow, lastWindowPos, allowWindowSwitch);
+		SpawnPlayerInWindow0(windows, currentLevel, player, currentWindow, lastWindowPos, allowWindowSwitch);
 
 		fireGoal.currentFrame = 0;
 		fireGoal.timer = 0.f;
 		fireGoal.placeAtEndOfLastWindow(windows.back(), currentLevel, windows.size() - 1);
 	};
-
-	// Start with only E: (2) clickable; completing E: unlocks D: (1), completing D: unlocks C: (0)
-	drives[0].clickable = false;
-	drives[0].click.setOnClick([&]() {
-		openDriveLevel(0, "Art/Levels/C Drive/Level 1/", { "C Drive 1", "C Drive 2", "C Drive 3", "C Drive 4" });
-	});
-
-	drives[1].clickable = false;
-	drives[1].click.setOnClick([&]() {
-		openDriveLevel(1, "Art/Levels/D Drive/Level 1/", { "D Drive 1", "D Drive 2", "D Drive 3", "D Drive 4" });
-	});
-
-	drives[2].clickable = true;
-	drives[2].click.setOnClick([&]() {
-		openDriveLevel(2, "Art/Levels/E Drive/Level 1/", { "AntiVirus 1", "AntiVirus 2", "AntiVirus 3", "AntiVirus 4" });
-	});
 
 	sf::Clock clock;
 
@@ -637,12 +622,17 @@ int main() {
 					mainMenu.resetHover();
 				}
 				else {
-					resetAllDriveHovers();
+					driveExplorer.resetAllHovers();
 				}
 			}
 			else if (const auto* keyPressed = event->getIf<sf::Event::KeyPressed>()) {
 				if (keyPressed->code == sf::Keyboard::Key::Escape) {
-					mainWindow.close();
+					if (screenState == ScreenState::Desktop && driveExplorer.isContextMenuOpen()) {
+						driveExplorer.closeContextMenu();
+					}
+					else {
+						mainWindow.close();
+					}
 				}
 			}
 
@@ -657,10 +647,8 @@ int main() {
 				}
 			}
 			else if (activeDrive == -1) {
-				for (DriveIcon& drive : drives) {
-					if (drive.clickable) {
-						drive.click.handleEvent(*event, drive.sprite, mainWindow);
-					}
+				if (auto req = driveExplorer.handleMainEvent(*event, mainWindow)) {
+					launchLevel(*req);
 				}
 			}
 		}
@@ -675,6 +663,10 @@ int main() {
 			mainMenu.draw(mainWindow);
 			mainWindow.display();
 			continue;
+		}
+
+		if (activeDrive == -1) {
+			driveExplorer.pollContextMenuEvents(mainWindow);
 		}
 
 		// Poll AntiVirus windows events
@@ -695,7 +687,7 @@ int main() {
 
 		if (!mainWindow.isOpen()) break;
 
-		// If user manually closed all level windows, return to main screen
+		// If user manually closed all level windows, return to explorer without unlocking
 		if (activeDrive != -1) {
 			bool anySubOpen = false;
 			for (const sf::RenderWindow& win : windows) {
@@ -709,29 +701,27 @@ int main() {
 				windows.clear();
 				currentWindow = nullptr;
 				activeDrive = -1;
+				activeLevelNumber = 0;
 				mainWindow.requestFocus();
 			}
 		}
 
 		float dt = std::min(clock.restart().asSeconds(), 0.05f);
 
-		// Update hover state on main fullscreen window
+		// Update hover state on main fullscreen explorer window
 		if (activeDrive == -1) {
-			for (DriveIcon& drive : drives) {
-				drive.hover.updateSwap(drive.sprite, driveNormalTex, mainWindow, true);
-				drive.sprite.setOrigin(sf::Vector2f(drive.sprite.getTexture().getSize()) * 0.5f);
-			}
+			driveExplorer.update(mainWindow);
 		}
 
-		// Render main fullscreen window
+		// Render main fullscreen explorer window
 		mainWindow.clear(sf::Color(20, 20, 30));
-		mainWindow.draw(thisPcBg);
-		for (const DriveIcon& drive : drives) {
-			mainWindow.draw(drive.sprite);
-		}
+		driveExplorer.drawMain(mainWindow);
 		mainWindow.display();
 
-		if (activeDrive == -1) continue;
+		if (activeDrive == -1) {
+			driveExplorer.drawContextMenu();
+			continue;
+		}
 
 		// Animate the fire goal
 		fireGoal.update(dt);
@@ -875,6 +865,7 @@ int main() {
 		if (!windows.empty() && currentWindow == &windows.back() && windows.back().isOpen()) {
 			if (player.getHitbox().findIntersection(fireGoal.getDesktopHitbox(windows.back())).has_value()) {
 				int completedDrive = activeDrive;
+				int completedLevel = activeLevelNumber;
 
 				SetLockedWindow(nullptr);
 				for (sf::RenderWindow& win : windows) {
@@ -885,14 +876,10 @@ int main() {
 				windows.clear();
 				currentWindow = nullptr;
 				activeDrive = -1;
+				activeLevelNumber = 0;
 
-				// Mark completed drive done and unlock the next drive (E -> D -> C)
-				if (completedDrive >= 0 && completedDrive < static_cast<int>(drives.size())) {
-					drives[completedDrive].clickable = false;
-					if (completedDrive - 1 >= 0) {
-						drives[completedDrive - 1].clickable = true;
-					}
-				}
+				// Level 1 -> open drive interior; Level 2 -> open internal folder components
+				driveExplorer.onLevelCompleted(completedDrive, completedLevel);
 
 				mainWindow.requestFocus();
 				continue;
@@ -903,6 +890,7 @@ int main() {
 		RenderLevel(windows, currentLevel, currentWindow, player, fireGoal);
 	}
 
+	driveExplorer.closeContextMenu();
 	for (sf::RenderWindow& win : windows) {
 		if (win.isOpen()) {
 			win.close();

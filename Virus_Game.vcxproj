@@ -130,6 +130,7 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="DriveExplorer.cpp" />
     <ClCompile Include="MainMenu.cpp" />
     <ClCompile Include="Player.cpp" />
     <ClCompile Include="Source.cpp" />
@@ -138,6 +139,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="ClickDetector.hpp" />
+    <ClInclude Include="DriveExplorer.h" />
     <ClInclude Include="HoverDetector.hpp" />
     <ClInclude Include="MainMenu.h" />
     <ClInclude Include="Player.h" />

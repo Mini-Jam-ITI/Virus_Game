@@ -6,7 +6,7 @@ class Player
 {
 public:
     Player(sf::Vector2f startPos, sf::Vector2f size, float speed,
-           float jumpSpeed = 450.f, float gravity = 1300.f);
+           float jumpSpeed = 500.f, float gravity = 1300.f);
 
     // Reads keyboard, applies gravity/jump, moves the player, keeps it inside the given bounds
     void update(float dt, sf::Vector2u windowSize);
