@@ -14,8 +14,26 @@
 class Intro {
 public:
     bool load(const std::string& assetDir, sf::Vector2f screenSize);
+    void reset();
     void update(float dt);
-    void draw(sf::RenderWindow& window);
+    void draw(sf::RenderTarget& target);
+
+    // True once the final message has finished typing
+    [[nodiscard]] bool isFinished() const;
+
+    // --- Virus-only helpers (used after the intro returns to the desktop) ---
+    [[nodiscard]] bool hasVirus() const { return m_virusSprite.has_value(); }
+    [[nodiscard]] sf::Vector2f getVirusSize() const;
+    void drawVirus(sf::RenderTarget& target) const;
+    void drawVirusAt(sf::RenderTarget& target, sf::Vector2f position) const;
+
+    // --- Virus dialogue inside the This PC window (speech bubble + typewriter) ---
+    void startDialogue(sf::Vector2f viewSize);
+    void stopDialogue();
+    void updateDialogue(float dt);
+    [[nodiscard]] bool isDialogueActive() const { return m_dialogueActive; }
+    void drawDialogue(sf::RenderTarget& target, sf::Vector2f virusPosition,
+                      sf::Vector2f virusSize, sf::Vector2f viewSize) const;
 
 private:
     // --- Popup ---
@@ -50,4 +68,20 @@ private:
 
     // --- Timing ---
     float m_elapsed = 0.f;
+
+    // --- This PC dialogue state ---
+    std::vector<std::string>  m_dialogueMessages;
+    std::string               m_dialogueWrapped;
+    std::string               m_dialogueVisible;
+    unsigned int              m_dialogueFontSize = 30;
+    float                     m_dialogueBubbleScale = 1.f;
+    std::size_t               m_dialogueIndex = 0;
+    std::size_t               m_dialogueChars = 0;
+    float                     m_dialogueTypeTimer = 0.f;
+    float                     m_dialogueReadTimer = 0.f;
+    float                     m_dialogueElapsed = 0.f;
+    bool                      m_dialogueActive = false;
+
+    std::string wrapDialogueText(const std::string& message, unsigned int fontSize, float maxWidth) const;
+    void prepareDialogueMessage();
 };

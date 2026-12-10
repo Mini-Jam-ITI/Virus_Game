@@ -52,7 +52,7 @@
               "RelativeDocumentMoniker": "Password.cpp",
               "ToolTip": "E:\\source\\repos\\Virus_Game\\Password.cpp",
               "RelativeToolTip": "Password.cpp",
-              "ViewState": "AgIAAGcAAAAAAAAAAAAnwHMAAAACAAAAAAAAAA==",
+              "ViewState": "AgIAAGcAAAAAAAAAAAAnwHEAAAAjAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000677|",
               "WhenOpened": "2026-12-10T18:29:00.701Z",
               "EditorCaption": ""
@@ -67,8 +67,7 @@
               "RelativeToolTip": "sound.cpp",
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000677|",
-              "WhenOpened": "2026-12-10T18:05:05.773Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-12-10T18:05:05.773Z"
             },
             {
               "$type": "Document",
@@ -80,8 +79,7 @@
               "RelativeToolTip": "sound.h",
               "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000680|",
-              "WhenOpened": "2026-12-10T18:04:56.362Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-12-10T18:04:56.362Z"
             },
             {
               "$type": "Document",
@@ -93,8 +91,7 @@
               "RelativeToolTip": "MainMenu.cpp",
               "ViewState": "AgIAAOEAAAAAAAAAAAAnwOQAAAAuAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000677|",
-              "WhenOpened": "2026-12-10T07:47:00.681Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-12-10T07:47:00.681Z"
             },
             {
               "$type": "Document",
@@ -118,8 +115,7 @@
               "RelativeToolTip": "Source.cpp",
               "ViewState": "AgIAADUDAAAAAAAAAAAnwEQDAAAgAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000677|",
-              "WhenOpened": "2026-12-09T12:22:41.232Z",
-              "EditorCaption": ""
+              "WhenOpened": "2026-12-09T12:22:41.232Z"
             }
           ]
         }

@@ -55,6 +55,55 @@ namespace {
 		return metrics;
 	}
 
+	// The explorer background PNG has transparent margins around the artwork.
+	// Extend the nearest edge colours into those margins so the image fills
+	// the This PC window seamlessly instead of showing the clear colour
+	// (black) behind it.
+	void FillTransparentMargins(sf::Image& image) {
+		const sf::Vector2u size = image.getSize();
+		if (size.x == 0u || size.y == 0u) {
+			return;
+		}
+
+		const auto filled = [](sf::Color c) {
+			return sf::Color(c.r, c.g, c.b, 255);
+		};
+
+		// Horizontal pass: carry the last opaque colour across each row.
+		for (unsigned int y = 0; y < size.y; ++y) {
+			sf::Color last{};
+			bool have = false;
+			for (unsigned int x = 0; x < size.x; ++x) {
+				const sf::Color c = image.getPixel({ x, y });
+				if (c.a > 0) { last = c; have = true; }
+				else if (have) { image.setPixel({ x, y }, filled(last)); }
+			}
+			have = false;
+			for (int x = static_cast<int>(size.x) - 1; x >= 0; --x) {
+				const sf::Color c = image.getPixel({ static_cast<unsigned int>(x), y });
+				if (c.a > 0) { last = c; have = true; }
+				else if (have) { image.setPixel({ static_cast<unsigned int>(x), y }, filled(last)); }
+			}
+		}
+
+		// Vertical pass: fills the fully-transparent rows above/below the artwork.
+		for (unsigned int x = 0; x < size.x; ++x) {
+			sf::Color last{};
+			bool have = false;
+			for (unsigned int y = 0; y < size.y; ++y) {
+				const sf::Color c = image.getPixel({ x, y });
+				if (c.a > 0) { last = c; have = true; }
+				else if (have) { image.setPixel({ x, y }, filled(last)); }
+			}
+			have = false;
+			for (int y = static_cast<int>(size.y) - 1; y >= 0; --y) {
+				const sf::Color c = image.getPixel({ x, static_cast<unsigned int>(y) });
+				if (c.a > 0) { last = c; have = true; }
+				else if (have) { image.setPixel({ x, static_cast<unsigned int>(y) }, filled(last)); }
+			}
+		}
+	}
+
 	void DrawLeftAlignedText(
 		sf::RenderWindow& window,
 		const sf::Font& font,
@@ -84,9 +133,17 @@ bool DriveExplorer::load(const std::string& desktopDir, sf::Vector2f mainSize) {
 
 	// Main File Explorer background (with address bar space)
 	const std::string bgPath = desktopDir + "main bg.png";
-	if (!m_mainBgTex.loadFromFile(bgPath)) {
+	sf::Image bgImage;
+	if (!bgImage.loadFromFile(bgPath)) {
 		std::cerr << "Failed to load: " << bgPath << std::endl;
 		ok = false;
+	}
+	else {
+		FillTransparentMargins(bgImage);
+		if (!m_mainBgTex.loadFromImage(bgImage)) {
+			std::cerr << "Failed to load: " << bgPath << std::endl;
+			ok = false;
+		}
 	}
 	m_mainBgTex.setSmooth(true);
 	m_mainBg.setSize(mainSize);
