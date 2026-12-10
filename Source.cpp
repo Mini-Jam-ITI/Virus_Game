@@ -859,7 +859,8 @@ int main() {
 		MainMenu,
 		Intro,
 		Desktop,
-		Credits
+		Credits,
+		SoundMenu
 	};
 	ScreenState screenState = ScreenState::MainMenu;
 	float introEndTimer = 0.f;
@@ -1147,6 +1148,86 @@ int main() {
 		return true;
 		};
 
+	// ---------- Settings page assets (ported from the older Sound/ version) ----------
+	std::size_t soundLevel = 1;
+
+	sf::Texture panelTexture;
+	if (!panelTexture.loadFromFile("Art/menu_assets/mainmenu panel.png"))
+	{
+		cerr << "Failed to load: Art/menu_assets/mainmenu panel.png" << endl;
+	}
+	panelTexture.setSmooth(true);
+
+	sf::RectangleShape settingsPanel(mainSize);
+	settingsPanel.setTexture(&panelTexture, true);
+	// The older version loaded sound2.png/sound3.png/sound4.png for the arcs;
+	// those arcs already exist here as 2.png/3.png/4.png.
+	const std::array<std::string, 5> soundFiles = {
+		"mute.png", "sound1.png", "2.png", "3.png", "4.png"
+	};
+
+	std::array<sf::Texture, 5> soundTexture;
+	for (std::size_t i = 0; i < soundTexture.size(); ++i)
+	{
+		std::string path = "Art/menu_assets/" + soundFiles[i];
+		if (!soundTexture[i].loadFromFile(path)) {
+			cerr << "Failed to load: " << path << endl;
+		}
+		soundTexture[i].setSmooth(true);
+	}
+
+	// ---- Layout (tweak these two) ----
+	const float soundScale = 1.0f;   // make the whole icon bigger/smaller
+	const float arcGap = 6.f;    // space between arcs
+
+	std::array<sf::RectangleShape, 5> soundLayers;
+	for (std::size_t i = 0; i < soundLayers.size(); ++i) {
+		sf::Vector2f sz = sf::Vector2f(soundTexture[i].getSize()) * soundScale;
+		soundLayers[i].setSize(sz);
+		soundLayers[i].setTexture(&soundTexture[i], true);
+	}
+
+	// Total width = speaker + all arcs, so the whole icon is centered on screen
+	float totalW = soundLayers[1].getSize().x;
+	for (int i = 2; i <= 4; ++i) totalW += arcGap + soundLayers[i].getSize().x;
+
+	sf::Vector2f center = mainSize * 0.5f;
+	float x = center.x - totalW * 0.5f;
+	float centerY = center.y;
+
+	// Speaker first, then each arc to its right, all vertically centered
+	soundLayers[1].setPosition({ x, centerY - soundLayers[1].getSize().y * 0.5f });
+	float cursorX = x + soundLayers[1].getSize().x;
+	for (int i = 2; i <= 4; ++i) {
+		cursorX += arcGap;
+		soundLayers[i].setPosition({ cursorX, centerY - soundLayers[i].getSize().y * 0.5f });
+		cursorX += soundLayers[i].getSize().x;
+	}
+
+	// Mute icon sits where the speaker is
+	soundLayers[0].setPosition({ x, centerY - soundLayers[0].getSize().y * 0.5f });
+
+	// Clickable area covers the whole icon
+	sf::FloatRect soundClickArea({ x, centerY - 100.f }, { totalW, 200.f });
+
+
+	float volume = 50.f;
+	sf::Listener::setGlobalVolume(volume);
+
+	auto updateSoundIcon = [&]() {
+		if (volume <= 0.f)       soundLevel = 0;   // mute icon
+		else if (volume <= 25.f) soundLevel = 1;   // speaker + 1 dot
+		else if (volume <= 50.f) soundLevel = 2;   // + sound2 dots
+		else if (volume <= 75.f) soundLevel = 3;   // + sound3 dots
+		else                     soundLevel = 4;   // + sound4 dots
+		};
+	updateSoundIcon();   // set the correct icon at startup
+	auto openSettings = [&]() {
+		mainMenu.closeTerminalWindow();
+		screenState = ScreenState::SoundMenu;
+		mainWindow.requestFocus();
+		};
+
 	sf::Clock clock;
 
 	while (mainWindow.isOpen()) {
@@ -1163,7 +1244,12 @@ int main() {
 			}
 			else if (const auto* keyPressed = event->getIf<sf::Event::KeyPressed>()) {
 				if (keyPressed->code == sf::Keyboard::Key::Escape) {
-					if (screenState == ScreenState::Credits) {
+					if (screenState == ScreenState::SoundMenu)
+					{
+						screenState = ScreenState::MainMenu;
+						mainMenu.openTerminalWindow(mainWindow);
+					}
+					else if (screenState == ScreenState::Credits) {
 						screenState = ScreenState::MainMenu;
 						mainMenu.resetHover();
 						mainMenu.openTerminalWindow(mainWindow);
@@ -1222,6 +1308,24 @@ int main() {
 					mainMenu.closeTerminalWindow();
 					mainWindow.close();
 				}
+				else if (action == MenuAction::Settings)
+				{
+					openSettings();
+				}
+			}
+			else if (screenState == ScreenState::SoundMenu)
+			{
+				if (const auto* click = event->getIf<sf::Event::MouseButtonPressed>()) {
+					sf::Vector2f mouse = mainWindow.mapPixelToCoords(click->position);
+
+					if (click->button == sf::Mouse::Button::Left && soundClickArea.contains(mouse))
+					{
+						volume = (volume >= 100.f) ? 0.f : volume + 10.f;
+						sf::Listener::setGlobalVolume(volume);
+						updateSoundIcon();
+
+					}
+				}
 			}
 			else if (screenState == ScreenState::Desktop && activeDrive == -1 && !thisPcWindow.isOpen()) {
 				if (desktopIcons.handleEvent(*event, mainWindow) == DesktopIcons::Action::OpenThisPc) {
@@ -1263,6 +1367,11 @@ int main() {
 				mainWindow.close();
 				break;
 			}
+			else if (action == MenuAction::Settings)
+			{
+				openSettings();
+				continue;
+			}
 
 			mainMenu.update();
 
@@ -1272,6 +1381,25 @@ int main() {
 			mainWindow.display();
 
 			mainMenu.drawTerminal();
+			continue;
+		}
+
+		if (screenState == ScreenState::SoundMenu)
+		{
+			clock.restart();
+			mainWindow.clear(sf::Color::Black);
+			mainWindow.draw(settingsPanel);
+
+			if (soundLevel == 0) {
+				mainWindow.draw(soundLayers[0]);                  // mute
+			}
+			else {
+				for (std::size_t i = 1; i <= soundLevel; ++i)     // speaker + arcs
+					mainWindow.draw(soundLayers[i]);
+			}
+
+			cursor.draw(mainWindow);
+			mainWindow.display();
 			continue;
 		}
 
