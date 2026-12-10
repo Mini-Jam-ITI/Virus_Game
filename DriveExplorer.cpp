@@ -96,18 +96,18 @@ bool DriveExplorer::load(const std::string& desktopDir, sf::Vector2f mainSize) {
 	// - Uncompleted (blue bar): Art/Desktop/drivers uncompleted/
 	// - Completed / beaten (red bar): Art/Desktop/Drives/
 	const std::string uncompletedDrivesDir = "Art/Desktop/drivers uncompleted/";
-	const std::string completedDrivesDir   = "Art/Desktop/Drives/";
-	const std::array<std::pair<const char*, const char*>, 3> driveArt = {{
+	const std::string completedDrivesDir = "Art/Desktop/Drives/";
+	const std::array<std::pair<const char*, const char*>, 3> driveArt = { {
 		{ "driver c default.png", "driver c hovered.png" },
 		{ "driver d default.png", "driver d hovered.png" },
 		{ "driver e default.png", "driver e hovered.png" }
-	}};
+	} };
 
 	for (std::size_t i = 0; i < m_driveIcons.size(); ++i) {
 		const std::string blueDefPath = uncompletedDrivesDir + driveArt[i].first;
 		const std::string blueHovPath = uncompletedDrivesDir + driveArt[i].second;
-		const std::string redDefPath  = completedDrivesDir   + driveArt[i].first;
-		const std::string redHovPath  = completedDrivesDir   + driveArt[i].second;
+		const std::string redDefPath = completedDrivesDir + driveArt[i].first;
+		const std::string redHovPath = completedDrivesDir + driveArt[i].second;
 
 		if (!m_driveIcons[i].uncompletedDefaultTex.loadFromFile(blueDefPath)) {
 			std::cerr << "Failed to load: " << blueDefPath << std::endl;
@@ -148,12 +148,12 @@ bool DriveExplorer::load(const std::string& desktopDir, sf::Vector2f mainSize) {
 			std::cerr << "Failed to load: " << pathsDir << hovFile << std::endl;
 			ok = false;
 		}
-	};
+		};
 
-	loadPathPill(m_pathThisPc,   "this PC default.png",      "this PC hoverd.png");
-	loadPathPill(m_pathDrives[0], "OS C DEFAULT.png",         "OS C HOVERD.png");
+	loadPathPill(m_pathThisPc, "this PC default.png", "this PC hoverd.png");
+	loadPathPill(m_pathDrives[0], "OS C DEFAULT.png", "OS C HOVERD.png");
 	loadPathPill(m_pathDrives[1], "new volume d default.png", "new volume d hoverd.png");
-	loadPathPill(m_pathDrives[2], "windows e default.png",    "windows e hoverd.png");
+	loadPathPill(m_pathDrives[2], "windows e default.png", "windows e hoverd.png");
 
 	const std::string pathPassFile = pathsDir + "PASSWORD text.png";
 	sf::Image pathPassImg;
@@ -179,12 +179,12 @@ bool DriveExplorer::load(const std::string& desktopDir, sf::Vector2f mainSize) {
 
 	// Folder & file icons from Art/Desktop/Folders/
 	const std::string foldersDir = "Art/Desktop/Folders/";
-	const std::string folderNormalPath   = foldersDir + "PASSWORD.png";
-	const std::string folderHoverPath    = foldersDir + "PASSWORD_With_OutLiner.png";
-	const std::string fileNormalPath     = foldersDir + "ADMINISTRATOR.png";
-	const std::string fileHoverPath      = foldersDir + "ADMINISTRATOR With Outliner.png";
+	const std::string folderNormalPath = foldersDir + "PASSWORD.png";
+	const std::string folderHoverPath = foldersDir + "PASSWORD_With_OutLiner.png";
+	const std::string fileNormalPath = foldersDir + "ADMINISTRATOR.png";
+	const std::string fileHoverPath = foldersDir + "ADMINISTRATOR With Outliner.png";
 	const std::string passFileNormalPath = foldersDir + "PASSWORD02.png";
-	const std::string passFileHoverPath  = foldersDir + "PASSWORD02OUTINER.png";
+	const std::string passFileHoverPath = foldersDir + "PASSWORD02OUTINER.png";
 
 	if (!m_folderNormalTex.loadFromFile(folderNormalPath)) {
 		std::cerr << "Failed to load: " << folderNormalPath << std::endl;
@@ -260,9 +260,7 @@ bool DriveExplorer::load(const std::string& desktopDir, sf::Vector2f mainSize) {
 	// C: same password-protected structure (password "Fsociety" from Fsociety.png).
 	m_drives[0] = {
 		"C:", "OS (C:)", "PASSWORD", "ADMINISTRATOR",
-		// There is no C Drive Level 2 art folder yet, so both C: levels reuse
-		// the 5-window C Drive Level 1 art until dedicated art is supplied.
-		"Art/Levels/C Drive/Level 1/", "Art/Levels/C Drive/Level 1/",
+		"Art/Levels/C Drive/Level 1/", "Art/Levels/C Drive/Level 2/",
 		"Fsociety",
 		true, false, false, false, false
 	};
@@ -319,7 +317,7 @@ void DriveExplorer::buildLayouts() {
 				layoutAddressBar();
 				resetAllHovers();
 			}
-		});
+			});
 	}
 
 	// 2. Address bar path pill click handlers
@@ -330,7 +328,7 @@ void DriveExplorer::buildLayouts() {
 		m_currentDrive = -1;
 		layoutAddressBar();
 		resetAllHovers();
-	});
+		});
 
 	for (std::size_t i = 0; i < m_pathDrives.size(); ++i) {
 		const int driveIdx = static_cast<int>(i);
@@ -347,7 +345,7 @@ void DriveExplorer::buildLayouts() {
 				layoutAddressBar();
 				resetAllHovers();
 			}
-		});
+			});
 	}
 
 	// 3. Inside-Drive & Inside-Folder click handlers and layouts
@@ -375,7 +373,7 @@ void DriveExplorer::buildLayouts() {
 			layoutAddressBar();
 			resetAllHovers();
 		}
-	});
+		});
 
 	layoutDriveRootItems();
 	layoutAddressBar();
@@ -403,7 +401,7 @@ void DriveExplorer::layoutDriveRootItems() {
 			item.normalSprite->setScale({ itemScale, itemScale });
 			item.normalSprite->setPosition(topLeft + item.contentOffset * itemScale);
 		}
-	};
+		};
 
 	const bool showFolder = (m_currentDrive >= 0 && m_currentDrive < static_cast<int>(m_drives.size()))
 		? m_drives[m_currentDrive].hasFolder
@@ -434,7 +432,7 @@ void DriveExplorer::layoutAddressBar() {
 			pill.sprite->setPosition({ x, y });
 		}
 		return x + scaled.x;
-	};
+		};
 
 	float curX = placePill(m_pathThisPc, barStartX);
 
@@ -562,7 +560,7 @@ void DriveExplorer::openPasswordNoteWindow(sf::RenderWindow& mainWindow) {
 	m_noteWindow.setPosition({
 		static_cast<int>((desktop.x - winW) / 2u),
 		static_cast<int>((desktop.y - winH) / 2u)
-	});
+		});
 	m_noteWindow.setFramerateLimit(60);
 	SetWindowOwner(m_noteWindow, mainWindow);
 	m_noteWindow.requestFocus();
@@ -608,7 +606,7 @@ void DriveExplorer::openContextMenu(sf::RenderWindow& mainWindow, sf::Vector2i d
 	item.click.setOnClick([this]() {
 		m_contextMenuClicked = true;
 		m_contextDeleteRequested = true;
-	});
+		});
 	m_contextItems.push_back(std::move(item));
 
 	// Clamp popup position inside desktop bounds
@@ -904,7 +902,7 @@ void DriveExplorer::drawAddressBar(sf::RenderWindow& window) const {
 		else if (pill.sprite) {
 			window.draw(*pill.sprite);
 		}
-	};
+		};
 
 	drawPill(m_pathThisPc);
 
