@@ -8,6 +8,7 @@
 #include "WindowRecognition.h"
 #include "Window.h"
 #include "Player.h"
+#include "Enemy.h"
 #include "ClickDetector.hpp"
 #include "HoverDetector.hpp"
 #include "MainMenu.h"
@@ -405,12 +406,61 @@ struct FireGoal {
 	}
 };
 
+// Central enemy spawn table per drive & level.
+// driveIndex: 2 = E:, 1 = D:, 0 = C:
+// levelNumber: 1 = Drive Level 1, 2 = Folder Level 2
+// Adjust windowIndex (0-based), spawnXRatio (0.0..1.0), and speed here, or add entries for future levels.
+std::vector<EnemySpawnSpec> GetEnemySpawnsForLevel(int driveIndex, int levelNumber) {
+	// Level 1: E Drive - Level 1 (4 windows)
+	if (driveIndex == 2 && levelNumber == 1) {
+		return {
+			{ 2, 0.5f, 120.f }   // Window 3 (index 2), center floor
+		};
+	}
+
+	// Level 2: D Drive - Level 1 (5 windows)
+	if (driveIndex == 1 && levelNumber == 1) {
+		return {
+			{ 2, 0.5f, 120.f },  // Window 3 (index 2), center floor
+			{ 3, 0.5f, 130.f }   // Window 4 (index 3), center floor
+		};
+	}
+
+	// Level 3: D Drive - Level 2 (5 windows)
+	if (driveIndex == 1 && levelNumber == 2) {
+		return {
+			{ 1, 0.45f, 125.f }, // Window 2 (index 1), center-left floor
+			{ 3, 0.45f, 135.f }  // Window 4 (index 3), center-left floor
+		};
+	}
+
+	// Future Level 4: C Drive - Level 1
+	if (driveIndex == 0 && levelNumber == 1) {
+		return {
+			{ 2, 0.5f, 130.f }
+		};
+	}
+
+	// Future Level 5: C Drive - Level 2
+	if (driveIndex == 0 && levelNumber == 2) {
+		return {
+			{ 2, 0.5f, 135.f }
+		};
+	}
+
+	// Default fallback for any newly added level
+	return {
+		{ 2, 0.5f, 120.f }
+	};
+}
+
 void RenderLevel(
 	std::vector<sf::RenderWindow>& windows,
 	const LevelAssets& level,
 	sf::RenderWindow* currentWindow,
 	const Player& player,
-	const FireGoal& fire)
+	const FireGoal& fire,
+	const std::vector<Enemy>& enemies)
 {
 	for (std::size_t i = 0; i < windows.size(); ++i) {
 		sf::RenderWindow& win = windows[i];
@@ -457,6 +507,13 @@ void RenderLevel(
 			fireHitboxOutline.setOutlineColor(sf::Color::Red);
 			fireHitboxOutline.setOutlineThickness(2.f);
 			win.draw(fireHitboxOutline);
+		}
+
+		// Draw alive enemies belonging to window i
+		for (const Enemy& enemy : enemies) {
+			if (enemy.getWindowIndex() == i) {
+				enemy.draw(win, true);
+			}
 		}
 
 		sf::FloatRect desktopRect(
@@ -549,6 +606,8 @@ int main() {
 	FireGoal fireGoal;
 	fireGoal.load("Art/Animation/Fire/");
 
+	std::vector<Enemy> enemies;
+
 	sf::Vector2f mainSize(mainWindow.getSize());
 
 	enum class ScreenState {
@@ -562,6 +621,25 @@ int main() {
 
 	DriveExplorer driveExplorer;
 	driveExplorer.load("Art/Desktop/This PC/", mainSize);
+
+	auto spawnLevelEnemies = [&](int driveIndex, int levelNumber) {
+		enemies.clear();
+		std::vector<EnemySpawnSpec> specs = GetEnemySpawnsForLevel(driveIndex, levelNumber);
+
+		for (const EnemySpawnSpec& spec : specs) {
+			if (spec.windowIndex >= windows.size()) continue;
+
+			const sf::Image* levelImg = (spec.windowIndex < currentLevel.levelImages.size())
+				? &currentLevel.levelImages[spec.windowIndex]
+				: nullptr;
+
+			Enemy enemy(spec.windowIndex, { 0.f, 0.f }, spec.size, spec.speed, false);
+			enemy.loadTexture("Art/Characters/enemy.png");
+			enemy.spawnOnWindowFloor(spec.windowIndex, windows[spec.windowIndex], levelImg, spec.spawnXRatio);
+			enemy.setFacingRight(spec.startFacingRight);
+			enemies.push_back(std::move(enemy));
+		}
+	};
 
 	auto launchLevel = [&](const LevelLaunchRequest& req) {
 		if (activeDrive != -1) return;
@@ -607,6 +685,8 @@ int main() {
 		fireGoal.currentFrame = 0;
 		fireGoal.timer = 0.f;
 		fireGoal.placeAtEndOfLastWindow(windows.back(), currentLevel, windows.size() - 1);
+
+		spawnLevelEnemies(req.driveIndex, req.levelNumber);
 	};
 
 	sf::Clock clock;
@@ -699,6 +779,7 @@ int main() {
 			if (!anySubOpen) {
 				SetLockedWindow(nullptr);
 				windows.clear();
+				enemies.clear();
 				currentWindow = nullptr;
 				activeDrive = -1;
 				activeLevelNumber = 0;
@@ -861,6 +942,29 @@ int main() {
 			currentWindow->requestFocus();
 		}
 
+		// Move enemies left/right and turn at window edges, walls, and ledges
+		for (Enemy& enemy : enemies) {
+			std::size_t idx = enemy.getWindowIndex();
+			if (idx >= windows.size() || !windows[idx].isOpen()) continue;
+
+			enemy.update(dt, windows[idx], [&](const sf::FloatRect& desktopHb) {
+				return HitsLevelSolid(windows[idx], idx, currentLevel, desktopHb);
+			});
+		}
+
+		// Stomping kills the enemy; touching from the side respawns the player AND all level enemies
+		if (currentWindow && currentWindow->isOpen()) {
+			std::size_t curIdx = static_cast<std::size_t>(currentWindow - windows.data());
+			for (Enemy& enemy : enemies) {
+				if (!enemy.isAlive() || enemy.getWindowIndex() != curIdx) continue;
+				if (enemy.checkPlayerCollision(*currentWindow, player) == EnemyCollisionResult::PlayerKilled) {
+					SpawnPlayerInWindow0(windows, currentLevel, player, currentWindow, lastWindowPos, allowWindowSwitch);
+					spawnLevelEnemies(activeDrive, activeLevelNumber);
+					break;
+				}
+			}
+		}
+
 		// Check if the player reached the fire goal in the last window
 		if (!windows.empty() && currentWindow == &windows.back() && windows.back().isOpen()) {
 			if (player.getHitbox().findIntersection(fireGoal.getDesktopHitbox(windows.back())).has_value()) {
@@ -874,6 +978,7 @@ int main() {
 					}
 				}
 				windows.clear();
+				enemies.clear();
 				currentWindow = nullptr;
 				activeDrive = -1;
 				activeLevelNumber = 0;
@@ -887,7 +992,7 @@ int main() {
 		}
 
 		// Render AntiVirus windows
-		RenderLevel(windows, currentLevel, currentWindow, player, fireGoal);
+		RenderLevel(windows, currentLevel, currentWindow, player, fireGoal, enemies);
 	}
 
 	driveExplorer.closeContextMenu();
