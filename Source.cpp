@@ -225,7 +225,7 @@ sf::Image BuildHitboxOutline(const sf::Image& src, unsigned int thickness = 2) {
 			return false;
 		}
 		return src.getPixel({ static_cast<unsigned int>(x), static_cast<unsigned int>(y) }).a > 128;
-	};
+		};
 
 	const int t = static_cast<int>(thickness);
 	for (unsigned int y = 0; y < size.y; ++y) {
@@ -266,8 +266,8 @@ namespace
 		// Accept "4.png" as well as descriptive names like "4 upper right.png",
 		// but never treat "40.png" as window 4.
 		return stem.size() == prefix.size() ||
-		       stem[prefix.size()] < '0' ||
-		       stem[prefix.size()] > '9';
+			stem[prefix.size()] < '0' ||
+			stem[prefix.size()] > '9';
 	}
 }
 
@@ -429,7 +429,7 @@ struct FireGoal {
 
 				unsigned int sampleX = static_cast<unsigned int>(
 					std::clamp((x + size.x * 0.5f) / scale, 0.f, static_cast<float>(texSize.x - 1))
-				);
+					);
 
 				int y = static_cast<int>(texSize.y) - 1;
 				// Skip any thin transparent margin at the bottom edge of the image
@@ -476,17 +476,17 @@ std::vector<SpikeSpec> GetSpikesForLevel(int driveIndex, int levelNumber) {
 	if (driveIndex == 1 && levelNumber == 2) {
 		return {
 			// Window 2 (index 1): spike 1 on ceiling
-			{ 1, "spike 1.png", { { 0, 0 },   { 97, 55 } },  { 312.f, 47.f  }, { 86.f,  49.f  } },
+			{ 1, "spike 1.png",{ { 0, 0 },{ 97, 55 } },{ 312.f, 47.f },{ 86.f,  49.f } },
 			// Window 3 (index 2): spike 2 & 3 on floor, spike 4 (left portion) on right ceiling
-			{ 2, "spike 2.png", { { 0, 0 },   { 100, 58 } }, { -1.f,  354.f }, { 90.f,  52.f  } },
-			{ 2, "spike 3.png", { { 0, 0 },   { 66, 38 } },  { 206.f, 362.f }, { 60.f,  35.f  } },
-			{ 2, "spike 4.png", { { 0, 0 },   { 246, 45 } }, { 247.f, 209.f }, { 253.f, 42.f  } },
+			{ 2, "spike 2.png",{ { 0, 0 },{ 100, 58 } },{ -1.f,  354.f },{ 90.f,  52.f } },
+			{ 2, "spike 3.png",{ { 0, 0 },{ 66, 38 } },{ 206.f, 362.f },{ 60.f,  35.f } },
+			{ 2, "spike 4.png",{ { 0, 0 },{ 246, 45 } },{ 247.f, 209.f },{ 253.f, 42.f } },
 			// Window 4 (index 3): spike 4 (right portion) on left ceiling, spike 5 on floor, spike 6 (top tip) on bottom-right wall
-			{ 3, "spike 4.png", { { 246, 0 }, { 105, 45 } }, { 0.f,   177.f }, { 109.f, 42.f  } },
-			{ 3, "spike 5.png", { { 0, 0 },   { 66, 45 } },  { 239.f, 355.f }, { 69.f,  46.f  } },
-			{ 3, "spike 6.png", { { 0, 0 },   { 43, 40 } },  { 335.f, 411.f }, { 37.f,  37.f  } },
+			{ 3, "spike 4.png",{ { 246, 0 },{ 105, 45 } },{ 0.f,   177.f },{ 109.f, 42.f } },
+			{ 3, "spike 5.png",{ { 0, 0 },{ 66, 45 } },{ 239.f, 355.f },{ 69.f,  46.f } },
+			{ 3, "spike 6.png",{ { 0, 0 },{ 43, 40 } },{ 335.f, 411.f },{ 37.f,  37.f } },
 			// Window 5 (index 4): spike 6 (main vertical strip) on top-left wall
-			{ 4, "spike 6.png", { { 0, 38 },  { 43, 193 } }, { 15.f,  0.f   }, { 38.f,  189.f } }
+			{ 4, "spike 6.png",{ { 0, 38 },{ 43, 193 } },{ 15.f,  0.f },{ 38.f,  189.f } }
 		};
 	}
 
@@ -651,11 +651,9 @@ std::vector<EnemySpawnSpec> GetEnemySpawnsForLevel(int driveIndex, int levelNumb
 		};
 	}
 
-	// Future Level 5: C Drive - Level 2
+	// Level 5: C Drive - Level 2 (8 windows, no enemies)
 	if (driveIndex == 0 && levelNumber == 2) {
-		return {
-			{ 2, 0.5f, 135.f }
-		};
+		return {};
 	}
 
 	// Default fallback for any newly added level
