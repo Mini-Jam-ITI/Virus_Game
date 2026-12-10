@@ -1,5 +1,6 @@
 #include "MainMenu.h"
 #include "WindowRecognition.h"
+#include "CustomCursor.hpp"
 
 #include <algorithm>
 #include <iostream>
@@ -270,6 +271,10 @@ void MainMenu::openTerminalWindow(sf::RenderWindow& mainWindow) {
 	);
 	m_terminalWindow.setFramerateLimit(60);
 
+	if (m_customCursor) {
+		m_customCursor->hideSystemCursor(m_terminalWindow);
+	}
+
 	const sf::Vector2u desktop = mainWindow.getSize();
 	const int posX = std::max(0, static_cast<int>(desktop.x - m_terminalSize.x) / 2);
 	const int posY = std::max(0, static_cast<int>(desktop.y - m_terminalSize.y) / 2);
@@ -420,6 +425,10 @@ void MainMenu::drawTerminal() {
 		else if (btn.normalSprite) {
 			m_terminalWindow.draw(*btn.normalSprite);
 		}
+	}
+
+	if (m_customCursor) {
+		m_customCursor->draw(m_terminalWindow);
 	}
 
 	m_terminalWindow.display();

@@ -8,6 +8,8 @@
 #include "ClickDetector.hpp"
 #include "HoverDetector.hpp"
 
+class CustomCursor;
+
 enum class MenuAction {
 	None,
 	Play,
@@ -29,6 +31,9 @@ public:
 	void openTerminalWindow(sf::RenderWindow& mainWindow);
 	void closeTerminalWindow();
 	bool isTerminalOpen() const { return m_terminalWindow.isOpen(); }
+
+	// Optional custom cursor drawn inside the terminal window as well.
+	void setCustomCursor(CustomCursor* cursor) { m_customCursor = cursor; }
 
 	// Handle keyboard navigation if focus is on the fullscreen desktop window
 	MenuAction handleDesktopEvent(const sf::Event& event);
@@ -68,6 +73,7 @@ private:
 
 	// Separate terminal window + its contents
 	sf::RenderWindow m_terminalWindow;
+	CustomCursor* m_customCursor = nullptr;
 	sf::Texture m_terminalBgTexture;
 	std::optional<sf::Sprite> m_terminalBgSprite;
 	sf::Vector2u m_terminalSize{ 960u, 600u };

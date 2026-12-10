@@ -13,12 +13,17 @@
 #include "HoverDetector.hpp"
 #include "MainMenu.h"
 #include "DriveExplorer.h"
+#include "CustomCursor.hpp"
+#include "sound.h"
 
 using namespace sf;
 using namespace std;
 
 const float M_PI = 3.14159265358979323846;
 constexpr float PPM = 100.0f;
+
+const float blueDuration = 3.f;
+float creditsTimer = 0.f;
 
 struct Vec2 {
 	float x, y;
@@ -597,10 +602,11 @@ std::vector<EnemySpawnSpec> GetEnemySpawnsForLevel(int driveIndex, int levelNumb
 		};
 	}
 
-	// Future Level 4: C Drive - Level 1
+	// Level 4: C Drive - Level 1
 	if (driveIndex == 0 && levelNumber == 1) {
 		return {
-			{ 2, 0.5f, 130.f }
+			{ 3, 0.5f, 130.f },  // Window 4 (index 3), center floor
+			{ 4, 0.45f, 135.f }  // Window 5 (index 4), center-left floor
 		};
 	}
 
@@ -624,7 +630,8 @@ void RenderLevel(
 	const Player& player,
 	const FireGoal& fire,
 	const std::vector<Enemy>& enemies,
-	const std::vector<SpikeHazard>& spikes)
+	const std::vector<SpikeHazard>& spikes,
+	CustomCursor& cursor)
 {
 	for (std::size_t i = 0; i < windows.size(); ++i) {
 		sf::RenderWindow& win = windows[i];
@@ -714,6 +721,7 @@ void RenderLevel(
 			playerHitboxOutline.setOutlineThickness(2.f);
 			win.draw(playerHitboxOutline);
 		}
+		cursor.draw(win);
 		win.display();
 	}
 }
@@ -770,6 +778,18 @@ int main() {
 	mainWindow.setPosition({ 0, 0 });
 	mainWindow.setFramerateLimit(60);
 
+	CustomCursor cursor;
+	const bool customCursorLoaded = cursor.load("Art/Desktop/cursor.png", { 0.f, 0.f }, 1.f);
+	if (customCursorLoaded) {
+		cursor.hideSystemCursor(mainWindow);
+	}
+	else {
+		cerr << "Failed to load cursor texture: Art/Desktop/cursor.png" << endl;
+	}
+
+	SoundPlayer startSound;
+	startSound.play("Art/menu_assets/Gameloop.mp3", true, 100.f);
+
 	std::vector<sf::RenderWindow> windows;
 	sf::RenderWindow* currentWindow = nullptr;
 	sf::Vector2i lastWindowPos(0, 0);
@@ -794,12 +814,32 @@ int main() {
 
 	enum class ScreenState {
 		MainMenu,
-		Desktop
+		Desktop,
+		Credits
 	};
 	ScreenState screenState = ScreenState::MainMenu;
 
+	sf::Texture blueScreenTexture;
+	if (!blueScreenTexture.loadFromFile("Art/menu_assets/Blue Screen.png")) {
+		cerr << "Failed to load: Art/menu_assets/Blue Screen.png" << endl;
+	}
+	blueScreenTexture.setSmooth(true);
+
+	sf::Texture redScreenTexture;
+	if (!redScreenTexture.loadFromFile("Art/menu_assets/Red Screen.png")) {
+		cerr << "Failed to load: Art/menu_assets/Red Screen.png" << endl;
+	}
+	redScreenTexture.setSmooth(true);
+
+	sf::RectangleShape blueScreenRect(mainSize);
+	blueScreenRect.setTexture(&blueScreenTexture, true);
+
+	sf::RectangleShape redScreenRect(mainSize);
+	redScreenRect.setTexture(&redScreenTexture, true);
+
 	MainMenu mainMenu;
 	mainMenu.load("Art/menu_assets/", mainSize);
+	mainMenu.setCustomCursor(customCursorLoaded ? &cursor : nullptr);
 	mainMenu.openTerminalWindow(mainWindow);
 
 	DriveExplorer driveExplorer;
@@ -866,6 +906,9 @@ int main() {
 		windows = createRandomWindows(titles.size(), titles, { 500u, 500u });
 		for (sf::RenderWindow& win : windows) {
 			SetWindowOwner(win, mainWindow);
+			if (customCursorLoaded) {
+				cursor.hideSystemCursor(win);
+			}
 		}
 
 		// D Drive Level 2 only: spawn the first window near bottom-middle, slightly left and slightly above the bottom
@@ -874,6 +917,17 @@ int main() {
 			sf::Vector2u win0Size = windows[0].getSize();
 			int posX = std::max(0, static_cast<int>((static_cast<float>(desktop.x) - static_cast<float>(win0Size.x)) * 0.5f - static_cast<float>(desktop.x) * 0.08f));
 			int posY = std::max(0, static_cast<int>(desktop.y) - static_cast<int>(win0Size.y) - static_cast<int>(static_cast<float>(desktop.y) * 0.11f));
+			windows[0].setPosition({ posX, posY });
+		}
+
+		// C Drive Level 1 (Level 4) only: start at the lower-left of the desktop
+		if (req.driveIndex == 0 && req.levelNumber == 1 && !windows.empty()) {
+			sf::Vector2u desktop = sf::VideoMode::getDesktopMode().size;
+			sf::Vector2u win0Size = windows[0].getSize();
+			int maxX = std::max(0, static_cast<int>(desktop.x) - static_cast<int>(win0Size.x));
+			int maxY = std::max(0, static_cast<int>(desktop.y) - static_cast<int>(win0Size.y));
+			int posX = std::clamp(static_cast<int>(static_cast<float>(desktop.x) * 0.10f), 0, maxX);
+			int posY = std::clamp(static_cast<int>(static_cast<float>(desktop.y) * 0.60f), 0, maxY);
 			windows[0].setPosition({ posX, posY });
 		}
 
@@ -923,7 +977,12 @@ int main() {
 			}
 			else if (const auto* keyPressed = event->getIf<sf::Event::KeyPressed>()) {
 				if (keyPressed->code == sf::Keyboard::Key::Escape) {
-					if (screenState == ScreenState::Desktop && driveExplorer.isContextMenuOpen()) {
+					if (screenState == ScreenState::Credits) {
+						screenState = ScreenState::MainMenu;
+						mainMenu.resetHover();
+						mainMenu.openTerminalWindow(mainWindow);
+					}
+					else if (screenState == ScreenState::Desktop && driveExplorer.isContextMenuOpen()) {
 						driveExplorer.closeContextMenu();
 					}
 					else {
@@ -931,7 +990,8 @@ int main() {
 						mainWindow.close();
 					}
 				}
-				else if (!(screenState == ScreenState::Desktop && driveExplorer.isContextMenuOpen())) {
+				else if (screenState != ScreenState::Credits &&
+					!(screenState == ScreenState::Desktop && driveExplorer.isContextMenuOpen())) {
 					tryHandleDebugShortcut(keyPressed->code);
 				}
 			}
@@ -943,12 +1003,18 @@ int main() {
 					screenState = ScreenState::Desktop;
 					mainWindow.requestFocus();
 				}
+				else if (action == MenuAction::Credits) {
+					mainMenu.closeTerminalWindow();
+					mainMenu.resetHover();
+					creditsTimer = 0.f;
+					screenState = ScreenState::Credits;
+				}
 				else if (action == MenuAction::Exit) {
 					mainMenu.closeTerminalWindow();
 					mainWindow.close();
 				}
 			}
-			else if (activeDrive == -1) {
+			else if (screenState == ScreenState::Desktop && activeDrive == -1) {
 				if (auto req = driveExplorer.handleMainEvent(*event, mainWindow)) {
 					launchLevel(*req);
 				}
@@ -978,6 +1044,13 @@ int main() {
 				mainWindow.requestFocus();
 				continue;
 			}
+			else if (action == MenuAction::Credits) {
+				mainMenu.closeTerminalWindow();
+				mainMenu.resetHover();
+				creditsTimer = 0.f;
+				screenState = ScreenState::Credits;
+				continue;
+			}
 			else if (action == MenuAction::Exit) {
 				mainMenu.closeTerminalWindow();
 				mainWindow.close();
@@ -988,9 +1061,27 @@ int main() {
 
 			mainWindow.clear(sf::Color::Black);
 			mainMenu.drawDesktop(mainWindow);
+			cursor.draw(mainWindow);
 			mainWindow.display();
 
 			mainMenu.drawTerminal();
+			continue;
+		}
+
+		if (screenState == ScreenState::Credits) {
+			creditsTimer += clock.restart().asSeconds();
+
+			mainWindow.clear(sf::Color::Black);
+			if (creditsTimer < blueDuration) {
+				if (blueScreenTexture.getSize().x > 0u) {
+					mainWindow.draw(blueScreenRect);
+				}
+			}
+			else if (redScreenTexture.getSize().x > 0u) {
+				mainWindow.draw(redScreenRect);
+			}
+			cursor.draw(mainWindow);
+			mainWindow.display();
 			continue;
 		}
 
@@ -1053,6 +1144,7 @@ int main() {
 		// Render main fullscreen explorer window
 		mainWindow.clear(sf::Color(20, 20, 30));
 		driveExplorer.drawMain(mainWindow);
+		cursor.draw(mainWindow);
 		mainWindow.display();
 
 		if (activeDrive == -1) {
@@ -1357,7 +1449,7 @@ int main() {
 		}
 
 		// Render AntiVirus windows
-		RenderLevel(windows, currentLevel, currentWindow, player, fireGoal, enemies, spikes);
+		RenderLevel(windows, currentLevel, currentWindow, player, fireGoal, enemies, spikes, cursor);
 	}
 
 	mainMenu.closeTerminalWindow();
