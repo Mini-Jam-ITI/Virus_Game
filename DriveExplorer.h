@@ -65,6 +65,12 @@ public:
 	// Called by Source.cpp when the player touches the firewall in Level 1 or Level 2.
 	void onLevelCompleted(int driveIndex, int levelNumber);
 
+	// Secret debug shortcuts:
+	// 1 (J): E won -> immediately start Drive D Level 1
+	// 2 (K): E won + Drive D Level 1 won -> open inside Drive D
+	// 3 (L): E & D both won -> return to This PC with Drive C unlocked
+	std::optional<LevelLaunchRequest> applyDebugShortcut(int shortcutMode);
+
 	void resetAllHovers();
 	void closeContextMenu();
 	[[nodiscard]] bool isContextMenuOpen() const;

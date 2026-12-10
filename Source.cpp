@@ -318,22 +318,24 @@ bool HitsLevelSolid(
 
 	if (x0 > x1 || y0 > y1) return false;
 
-	for (int y = y0; y <= y1; y += 2) {
-		for (int x = x0; x <= x1; x += 2) {
+	// Exact 1px perimeter scan eliminates even/odd pixel parity snags on hand-drawn edges
+	for (int x = x0; x <= x1; ++x) {
+		if (img.getPixel({ static_cast<unsigned int>(x), static_cast<unsigned int>(y0) }).a > 128 ||
+			img.getPixel({ static_cast<unsigned int>(x), static_cast<unsigned int>(y1) }).a > 128) {
+			return true;
+		}
+	}
+	for (int y = y0 + 1; y < y1; ++y) {
+		if (img.getPixel({ static_cast<unsigned int>(x0), static_cast<unsigned int>(y) }).a > 128 ||
+			img.getPixel({ static_cast<unsigned int>(x1), static_cast<unsigned int>(y) }).a > 128) {
+			return true;
+		}
+	}
+	for (int y = y0 + 2; y < y1; y += 2) {
+		for (int x = x0 + 2; x < x1; x += 2) {
 			if (img.getPixel({ static_cast<unsigned int>(x), static_cast<unsigned int>(y) }).a > 128) {
 				return true;
 			}
-		}
-	}
-	
-	for (int x = x0; x <= x1; x += 2) {
-		if (img.getPixel({ static_cast<unsigned int>(x), static_cast<unsigned int>(y1) }).a > 128) {
-			return true;
-		}
-	}
-	for (int y = y0; y <= y1; y += 2) {
-		if (img.getPixel({ static_cast<unsigned int>(x1), static_cast<unsigned int>(y) }).a > 128) {
-			return true;
 		}
 	}
 
@@ -406,6 +408,167 @@ struct FireGoal {
 	}
 };
 
+struct SpikeSpec {
+	std::size_t windowIndex = 0;
+	std::string filename;
+	sf::IntRect srcRect{};    // Sub-rect in the spike PNG (all zeroes = full image)
+	sf::Vector2f imgPos{};    // Top-left position in the window's level image space (500x448)
+	sf::Vector2f imgSize{};   // Drawn size in the window's level image space
+};
+
+struct SpikeHazard {
+	std::size_t windowIndex = 0;
+	sf::Image image;
+	sf::Texture texture;
+	sf::Texture hitboxOutline;
+	sf::Vector2f localPos{};
+	sf::Vector2f size{};
+};
+
+std::vector<SpikeSpec> GetSpikesForLevel(int driveIndex, int levelNumber) {
+	// D Drive - Level 2 (matches Art/Levels/D Drive/Level 2/layout ref.png)
+	if (driveIndex == 1 && levelNumber == 2) {
+		return {
+			// Window 2 (index 1): spike 1 on ceiling
+			{ 1, "spike 1.png", { { 0, 0 },   { 97, 55 } },  { 312.f, 47.f  }, { 86.f,  49.f  } },
+			// Window 3 (index 2): spike 2 & 3 on floor, spike 4 (left portion) on right ceiling
+			{ 2, "spike 2.png", { { 0, 0 },   { 100, 58 } }, { -1.f,  354.f }, { 90.f,  52.f  } },
+			{ 2, "spike 3.png", { { 0, 0 },   { 66, 38 } },  { 206.f, 362.f }, { 60.f,  35.f  } },
+			{ 2, "spike 4.png", { { 0, 0 },   { 246, 45 } }, { 247.f, 209.f }, { 253.f, 42.f  } },
+			// Window 4 (index 3): spike 4 (right portion) on left ceiling, spike 5 on floor, spike 6 (top tip) on bottom-right wall
+			{ 3, "spike 4.png", { { 246, 0 }, { 105, 45 } }, { 0.f,   177.f }, { 109.f, 42.f  } },
+			{ 3, "spike 5.png", { { 0, 0 },   { 66, 45 } },  { 239.f, 355.f }, { 69.f,  46.f  } },
+			{ 3, "spike 6.png", { { 0, 0 },   { 43, 40 } },  { 335.f, 411.f }, { 37.f,  37.f  } },
+			// Window 5 (index 4): spike 6 (main vertical strip) on top-left wall
+			{ 4, "spike 6.png", { { 0, 38 },  { 43, 193 } }, { 15.f,  0.f   }, { 38.f,  189.f } }
+		};
+	}
+
+	return {};
+}
+
+void LoadLevelSpikes(
+	std::vector<SpikeHazard>& spikes,
+	const std::vector<sf::RenderWindow>& windows,
+	const LevelAssets& level,
+	const std::string& levelDir,
+	int driveIndex,
+	int levelNumber)
+{
+	spikes.clear();
+	std::vector<SpikeSpec> specs = GetSpikesForLevel(driveIndex, levelNumber);
+
+	for (const SpikeSpec& spec : specs) {
+		if (spec.windowIndex >= windows.size() || spec.windowIndex >= level.levelImages.size()) {
+			continue;
+		}
+
+		sf::Image fullImg;
+		std::string fullPath = levelDir + spec.filename;
+		if (!fullImg.loadFromFile(fullPath)) {
+			cerr << "Failed to load spike: " << fullPath << endl;
+			continue;
+		}
+
+		sf::Vector2u fullSize = fullImg.getSize();
+		if (fullSize.x == 0u || fullSize.y == 0u) continue;
+
+		sf::IntRect rect = spec.srcRect;
+		if (rect.size.x <= 0 || rect.size.y <= 0) {
+			rect = sf::IntRect({ 0, 0 }, { static_cast<int>(fullSize.x), static_cast<int>(fullSize.y) });
+		}
+		int x0 = std::clamp(rect.position.x, 0, static_cast<int>(fullSize.x));
+		int y0 = std::clamp(rect.position.y, 0, static_cast<int>(fullSize.y));
+		int w = std::clamp(rect.size.x, 0, static_cast<int>(fullSize.x) - x0);
+		int h = std::clamp(rect.size.y, 0, static_cast<int>(fullSize.y) - y0);
+		if (w <= 0 || h <= 0) continue;
+
+		SpikeHazard hazard;
+		hazard.windowIndex = spec.windowIndex;
+		hazard.image = sf::Image({ static_cast<unsigned int>(w), static_cast<unsigned int>(h) }, sf::Color::Transparent);
+		for (int py = 0; py < h; ++py) {
+			for (int px = 0; px < w; ++px) {
+				hazard.image.setPixel(
+					{ static_cast<unsigned int>(px), static_cast<unsigned int>(py) },
+					fullImg.getPixel({ static_cast<unsigned int>(x0 + px), static_cast<unsigned int>(y0 + py) })
+				);
+			}
+		}
+
+		if (!hazard.texture.loadFromImage(hazard.image)) {
+			cerr << "Failed to create spike texture: " << fullPath << endl;
+			continue;
+		}
+		hazard.texture.setSmooth(true);
+
+		sf::Image outlineImg = BuildHitboxOutline(hazard.image, 2);
+		(void)hazard.hitboxOutline.loadFromImage(outlineImg);
+
+		sf::Vector2f winSize(windows[spec.windowIndex].getSize());
+		sf::Vector2u levelImgSize = level.levelImages[spec.windowIndex].getSize();
+		float scale = (levelImgSize.x > 0u) ? (winSize.x / static_cast<float>(levelImgSize.x)) : 1.f;
+		float drawHeight = static_cast<float>(levelImgSize.y) * scale;
+		float imgTopLocalY = winSize.y - drawHeight;
+
+		hazard.localPos = { spec.imgPos.x * scale, imgTopLocalY + spec.imgPos.y * scale };
+		hazard.size = { spec.imgSize.x * scale, spec.imgSize.y * scale };
+
+		spikes.push_back(std::move(hazard));
+	}
+}
+
+bool HitsLevelSpikes(
+	const sf::RenderWindow& win,
+	std::size_t winIndex,
+	const std::vector<SpikeHazard>& spikes,
+	const sf::FloatRect& desktopHitbox)
+{
+	sf::Vector2f winPos(win.getPosition());
+	sf::FloatRect localHitbox(desktopHitbox.position - winPos, desktopHitbox.size);
+
+	for (const SpikeHazard& spike : spikes) {
+		if (spike.windowIndex != winIndex) continue;
+
+		sf::FloatRect spikeRect(spike.localPos, spike.size);
+		auto overlapOpt = localHitbox.findIntersection(spikeRect);
+		if (!overlapOpt.has_value()) continue;
+
+		sf::Vector2u texSize = spike.image.getSize();
+		if (texSize.x == 0u || texSize.y == 0u || spike.size.x <= 0.f || spike.size.y <= 0.f) continue;
+
+		const sf::FloatRect& ov = *overlapOpt;
+		float scaleX = static_cast<float>(texSize.x) / spike.size.x;
+		float scaleY = static_cast<float>(texSize.y) / spike.size.y;
+
+		int x0 = std::max(0, static_cast<int>(std::floor((ov.position.x - spike.localPos.x) * scaleX)));
+		int x1 = std::min(static_cast<int>(texSize.x) - 1, static_cast<int>(std::floor((ov.position.x + ov.size.x - spike.localPos.x) * scaleX)));
+		int y0 = std::max(0, static_cast<int>(std::floor((ov.position.y - spike.localPos.y) * scaleY)));
+		int y1 = std::min(static_cast<int>(texSize.y) - 1, static_cast<int>(std::floor((ov.position.y + ov.size.y - spike.localPos.y) * scaleY)));
+
+		if (x0 > x1 || y0 > y1) continue;
+
+		for (int y = y0; y <= y1; y += 2) {
+			for (int x = x0; x <= x1; x += 2) {
+				if (spike.image.getPixel({ static_cast<unsigned int>(x), static_cast<unsigned int>(y) }).a > 128) {
+					return true;
+				}
+			}
+		}
+		for (int x = x0; x <= x1; x += 2) {
+			if (spike.image.getPixel({ static_cast<unsigned int>(x), static_cast<unsigned int>(y1) }).a > 128) {
+				return true;
+			}
+		}
+		for (int y = y0; y <= y1; y += 2) {
+			if (spike.image.getPixel({ static_cast<unsigned int>(x1), static_cast<unsigned int>(y) }).a > 128) {
+				return true;
+			}
+		}
+	}
+
+	return false;
+}
+
 // Central enemy spawn table per drive & level.
 // driveIndex: 2 = E:, 1 = D:, 0 = C:
 // levelNumber: 1 = Drive Level 1, 2 = Folder Level 2
@@ -430,7 +593,7 @@ std::vector<EnemySpawnSpec> GetEnemySpawnsForLevel(int driveIndex, int levelNumb
 	if (driveIndex == 1 && levelNumber == 2) {
 		return {
 			{ 1, 0.45f, 125.f }, // Window 2 (index 1), center-left floor
-			{ 3, 0.45f, 135.f }  // Window 4 (index 3), center-left floor
+			{ 3, 0.30f, 135.f }  // Window 4 (index 3), left floor (clear of spike 5)
 		};
 	}
 
@@ -460,7 +623,8 @@ void RenderLevel(
 	sf::RenderWindow* currentWindow,
 	const Player& player,
 	const FireGoal& fire,
-	const std::vector<Enemy>& enemies)
+	const std::vector<Enemy>& enemies,
+	const std::vector<SpikeHazard>& spikes)
 {
 	for (std::size_t i = 0; i < windows.size(); ++i) {
 		sf::RenderWindow& win = windows[i];
@@ -492,6 +656,23 @@ void RenderLevel(
 					outlineRect.setPosition({ 0.f, winSize.y - drawHeight });
 					win.draw(outlineRect);
 				}
+			}
+		}
+
+		// Draw spikes belonging to window i
+		for (const SpikeHazard& spike : spikes) {
+			if (spike.windowIndex != i) continue;
+
+			sf::RectangleShape spikeRect(spike.size);
+			spikeRect.setTexture(&spike.texture, true);
+			spikeRect.setPosition(spike.localPos);
+			win.draw(spikeRect);
+
+			if (spike.hitboxOutline.getSize().x > 0u) {
+				sf::RectangleShape spikeOutline(spike.size);
+				spikeOutline.setTexture(&spike.hitboxOutline, true);
+				spikeOutline.setPosition(spike.localPos);
+				win.draw(spikeOutline);
 			}
 		}
 
@@ -607,6 +788,7 @@ int main() {
 	fireGoal.load("Art/Animation/Fire/");
 
 	std::vector<Enemy> enemies;
+	std::vector<SpikeHazard> spikes;
 
 	sf::Vector2f mainSize(mainWindow.getSize());
 
@@ -618,6 +800,7 @@ int main() {
 
 	MainMenu mainMenu;
 	mainMenu.load("Art/menu_assets/", mainSize);
+	mainMenu.openTerminalWindow(mainWindow);
 
 	DriveExplorer driveExplorer;
 	driveExplorer.load("Art/Desktop/This PC/", mainSize);
@@ -639,7 +822,22 @@ int main() {
 			enemy.setFacingRight(spec.startFacingRight);
 			enemies.push_back(std::move(enemy));
 		}
-	};
+		};
+
+	auto closeActiveLevel = [&]() {
+		SetLockedWindow(nullptr);
+		for (sf::RenderWindow& win : windows) {
+			if (win.isOpen()) {
+				win.close();
+			}
+		}
+		windows.clear();
+		enemies.clear();
+		spikes.clear();
+		currentWindow = nullptr;
+		activeDrive = -1;
+		activeLevelNumber = 0;
+		};
 
 	auto launchLevel = [&](const LevelLaunchRequest& req) {
 		if (activeDrive != -1) return;
@@ -680,6 +878,7 @@ int main() {
 		}
 
 		LoadLevel(currentLevel, dirToLoad, windows.size());
+		LoadLevelSpikes(spikes, windows, currentLevel, dirToLoad, req.driveIndex, req.levelNumber);
 		SpawnPlayerInWindow0(windows, currentLevel, player, currentWindow, lastWindowPos, allowWindowSwitch);
 
 		fireGoal.currentFrame = 0;
@@ -687,7 +886,27 @@ int main() {
 		fireGoal.placeAtEndOfLastWindow(windows.back(), currentLevel, windows.size() - 1);
 
 		spawnLevelEnemies(req.driveIndex, req.levelNumber);
-	};
+		};
+
+	auto tryHandleDebugShortcut = [&](sf::Keyboard::Key code) -> bool {
+		int mode = 0;
+		if (code == sf::Keyboard::Key::J) mode = 1;
+		else if (code == sf::Keyboard::Key::K) mode = 2;
+		else if (code == sf::Keyboard::Key::L) mode = 3;
+		else return false;
+
+		mainMenu.closeTerminalWindow();
+		screenState = ScreenState::Desktop;
+		closeActiveLevel();
+
+		if (auto req = driveExplorer.applyDebugShortcut(mode)) {
+			launchLevel(*req);
+		}
+		else {
+			mainWindow.requestFocus();
+		}
+		return true;
+		};
 
 	sf::Clock clock;
 
@@ -698,10 +917,7 @@ int main() {
 				mainWindow.close();
 			}
 			else if (event->is<sf::Event::MouseLeft>()) {
-				if (screenState == ScreenState::MainMenu) {
-					mainMenu.resetHover();
-				}
-				else {
+				if (screenState == ScreenState::Desktop) {
 					driveExplorer.resetAllHovers();
 				}
 			}
@@ -711,18 +927,24 @@ int main() {
 						driveExplorer.closeContextMenu();
 					}
 					else {
+						mainMenu.closeTerminalWindow();
 						mainWindow.close();
 					}
+				}
+				else if (!(screenState == ScreenState::Desktop && driveExplorer.isContextMenuOpen())) {
+					tryHandleDebugShortcut(keyPressed->code);
 				}
 			}
 
 			if (screenState == ScreenState::MainMenu) {
-				MenuAction action = mainMenu.handleEvent(*event, mainWindow);
+				MenuAction action = mainMenu.handleDesktopEvent(*event);
 				if (action == MenuAction::Play) {
-					mainMenu.resetHover();
+					mainMenu.closeTerminalWindow();
 					screenState = ScreenState::Desktop;
+					mainWindow.requestFocus();
 				}
 				else if (action == MenuAction::Exit) {
+					mainMenu.closeTerminalWindow();
 					mainWindow.close();
 				}
 			}
@@ -737,11 +959,38 @@ int main() {
 
 		if (screenState == ScreenState::MainMenu) {
 			clock.restart();
-			mainMenu.update(mainWindow);
 
-			mainWindow.clear(sf::Color(0, 0, 0));
-			mainMenu.draw(mainWindow);
+			sf::Keyboard::Key unhandledKey = sf::Keyboard::Key::Unknown;
+			MenuAction action = mainMenu.pollTerminalEvents(&unhandledKey);
+
+			if (unhandledKey == sf::Keyboard::Key::Escape) {
+				mainMenu.closeTerminalWindow();
+				mainWindow.close();
+				break;
+			}
+			else if (unhandledKey != sf::Keyboard::Key::Unknown && tryHandleDebugShortcut(unhandledKey)) {
+				continue;
+			}
+
+			if (action == MenuAction::Play) {
+				mainMenu.closeTerminalWindow();
+				screenState = ScreenState::Desktop;
+				mainWindow.requestFocus();
+				continue;
+			}
+			else if (action == MenuAction::Exit) {
+				mainMenu.closeTerminalWindow();
+				mainWindow.close();
+				break;
+			}
+
+			mainMenu.update();
+
+			mainWindow.clear(sf::Color::Black);
+			mainMenu.drawDesktop(mainWindow);
 			mainWindow.display();
+
+			mainMenu.drawTerminal();
 			continue;
 		}
 
@@ -750,6 +999,7 @@ int main() {
 		}
 
 		// Poll AntiVirus windows events
+		bool shortcutTriggeredInSub = false;
 		for (sf::RenderWindow& win : windows) {
 			if (!win.isOpen()) continue;
 
@@ -761,8 +1011,13 @@ int main() {
 					if (keyPressed->code == sf::Keyboard::Key::Escape) {
 						mainWindow.close();
 					}
+					else if (tryHandleDebugShortcut(keyPressed->code)) {
+						shortcutTriggeredInSub = true;
+						break;
+					}
 				}
 			}
+			if (shortcutTriggeredInSub) break;
 		}
 
 		if (!mainWindow.isOpen()) break;
@@ -780,6 +1035,7 @@ int main() {
 				SetLockedWindow(nullptr);
 				windows.clear();
 				enemies.clear();
+				spikes.clear();
 				currentWindow = nullptr;
 				activeDrive = -1;
 				activeLevelNumber = 0;
@@ -816,7 +1072,24 @@ int main() {
 			}
 		}
 
+		// Safety un-embed: if the player is slightly embedded in a hand-drawn floor edge, lift out cleanly
+		if (currentWindow && currentWindow->isOpen()) {
+			std::size_t curIndex = static_cast<std::size_t>(currentWindow - windows.data());
+			sf::Vector2f curPos = player.getPosition();
+			if (HitsLevelSolid(*currentWindow, curIndex, currentLevel, player.getHitboxAt(curPos))) {
+				float minWinY = static_cast<float>(currentWindow->getPosition().y);
+				for (int lift = 1; lift <= 16; ++lift) {
+					sf::Vector2f lifted(curPos.x, std::max(minWinY, curPos.y - static_cast<float>(lift)));
+					if (!HitsLevelSolid(*currentWindow, curIndex, currentLevel, player.getHitboxAt(lifted))) {
+						player.setPosition(lifted);
+						break;
+					}
+				}
+			}
+		}
+
 		// Update
+		bool wasGrounded = player.isGrounded();
 		float horiz = player.getHorizontalInput();
 		if (horiz > 0.f) player.setFacingRight(true);
 		else if (horiz < 0.f) player.setFacingRight(false);
@@ -824,10 +1097,14 @@ int main() {
 		bool tryingToMove = (horiz != 0.f) || player.isJumpKeyPressed();
 		if (tryingToMove) allowWindowSwitch = true;
 
-		player.tryJump();
+		bool jumpedThisFrame = player.tryJump();
 		player.applyGravity(dt);
 
 		sf::Vector2f delta(horiz * player.getSpeed() * dt, player.getVelocityY() * dt);
+
+		constexpr float MAX_SLOPE_STEP_UP = 14.f;
+		constexpr float MAX_SLOPE_SNAP_DOWN = 10.f;
+		constexpr float MAX_WINDOW_SEAM_STEP_UP = 24.f;
 
 		auto tryMove = [&](sf::Vector2f nextPos, sf::Vector2f axisDir) {
 			if (!currentWindow || !currentWindow->isOpen()) return;
@@ -846,6 +1123,58 @@ int main() {
 			// 1. Moving inside the current window
 			if (nextPos.x >= minX && nextPos.x <= maxX &&
 				nextPos.y >= minY && nextPos.y <= maxY) {
+				if (axisDir.x != 0.f) {
+					// Horizontal move with smooth pixel-by-pixel slope step-up & downhill snap
+					float totalDist = std::abs(nextPos.x - startPos.x);
+					int steps = static_cast<int>(std::ceil(totalDist));
+					sf::Vector2f cur = startPos;
+
+					for (int s = 1; s <= steps; ++s) {
+						float targetX = (s == steps)
+							? nextPos.x
+							: (startPos.x + axisDir.x * static_cast<float>(s));
+						sf::Vector2f cand(targetX, cur.y);
+
+						if (!HitsLevelSolid(*currentWindow, curIndex, currentLevel, player.getHitboxAt(cand))) {
+							cur = cand;
+							// Keep smoothly grounded when walking down a gentle hand-drawn slope
+							if (wasGrounded && !jumpedThisFrame && player.getVelocityY() >= 0.f) {
+								sf::Vector2f probe1(cur.x, std::min(maxY, cur.y + 1.f));
+								if (!HitsLevelSolid(*currentWindow, curIndex, currentLevel, player.getHitboxAt(probe1))) {
+									for (int drop = 2; drop <= static_cast<int>(MAX_SLOPE_SNAP_DOWN); ++drop) {
+										float testY = cur.y + static_cast<float>(drop);
+										if (testY > maxY) break;
+										if (HitsLevelSolid(*currentWindow, curIndex, currentLevel, player.getHitboxAt({ cur.x, testY }))) {
+											cur.y = testY - 1.f;
+											break;
+										}
+									}
+								}
+							}
+						}
+						else {
+							// Try stepping up small floor unevenness / hand-drawn slopes (up to MAX_SLOPE_STEP_UP px)
+							bool stepped = false;
+							for (int up = 1; up <= static_cast<int>(MAX_SLOPE_STEP_UP); ++up) {
+								float testY = cur.y - static_cast<float>(up);
+								if (testY < minY) break;
+								sf::Vector2f steppedPos(targetX, testY);
+								if (!HitsLevelSolid(*currentWindow, curIndex, currentLevel, player.getHitboxAt(steppedPos))) {
+									cur = steppedPos;
+									stepped = true;
+									break;
+								}
+							}
+							if (!stepped) {
+								break;
+							}
+						}
+					}
+
+					player.setPosition(cur);
+					return;
+				}
+
 				if (!HitsLevelSolid(*currentWindow, curIndex, currentLevel, player.getHitboxAt(nextPos))) {
 					player.setPosition(nextPos);
 					if (axisDir.y != 0.f) {
@@ -853,7 +1182,7 @@ int main() {
 					}
 				}
 				else {
-					float dist = std::abs(axisDir.x != 0.f ? (nextPos.x - startPos.x) : (nextPos.y - startPos.y));
+					float dist = std::abs(nextPos.y - startPos.y);
 					sf::Vector2f bestPos = startPos;
 					for (int s = 1; s <= static_cast<int>(std::ceil(dist)); ++s) {
 						sf::Vector2f testPos = startPos + axisDir * static_cast<float>(s);
@@ -900,7 +1229,22 @@ int main() {
 					std::clamp(nextPos.y, nPos.y, nPos.y + nSize.y - size.y)
 				);
 
-				if (!HitsLevelSolid(*nextWin, nextIndex, currentLevel, player.getHitboxAt(clampedNext))) {
+				bool canEnter = !HitsLevelSolid(*nextWin, nextIndex, currentLevel, player.getHitboxAt(clampedNext));
+				// Forgive small manual vertical alignment offsets when crossing horizontally between windows
+				if (!canEnter && axisDir.x != 0.f) {
+					for (int up = 1; up <= static_cast<int>(MAX_WINDOW_SEAM_STEP_UP); ++up) {
+						float testY = clampedNext.y - static_cast<float>(up);
+						if (testY < nPos.y) break;
+						sf::Vector2f liftedNext(clampedNext.x, testY);
+						if (!HitsLevelSolid(*nextWin, nextIndex, currentLevel, player.getHitboxAt(liftedNext))) {
+							clampedNext = liftedNext;
+							canEnter = true;
+							break;
+						}
+					}
+				}
+
+				if (canEnter) {
 					currentWindow = nextWin;
 					SetLockedWindow(currentWindow);
 					lastWindowPos = currentWindow->getPosition();
@@ -927,7 +1271,7 @@ int main() {
 			else if (axisDir.y < 0.f) {
 				player.setVelocityY(0.f);
 			}
-		};
+			};
 
 		if (delta.x != 0.f) {
 			sf::Vector2f pos = player.getPosition();
@@ -942,18 +1286,30 @@ int main() {
 			currentWindow->requestFocus();
 		}
 
-		// Move enemies left/right and turn at window edges, walls, and ledges
+		// Move enemies left/right and turn at window edges, walls, ledges, and spikes
 		for (Enemy& enemy : enemies) {
 			std::size_t idx = enemy.getWindowIndex();
 			if (idx >= windows.size() || !windows[idx].isOpen()) continue;
 
 			enemy.update(dt, windows[idx], [&](const sf::FloatRect& desktopHb) {
-				return HitsLevelSolid(windows[idx], idx, currentLevel, desktopHb);
-			});
+				return HitsLevelSolid(windows[idx], idx, currentLevel, desktopHb) ||
+					HitsLevelSpikes(windows[idx], idx, spikes, desktopHb);
+				});
+		}
+
+		// Touching a spike kills and respawns the player AND all level enemies (just like an enemy)
+		bool playerRespawned = false;
+		if (currentWindow && currentWindow->isOpen()) {
+			std::size_t curIdx = static_cast<std::size_t>(currentWindow - windows.data());
+			if (HitsLevelSpikes(*currentWindow, curIdx, spikes, player.getHitbox())) {
+				SpawnPlayerInWindow0(windows, currentLevel, player, currentWindow, lastWindowPos, allowWindowSwitch);
+				spawnLevelEnemies(activeDrive, activeLevelNumber);
+				playerRespawned = true;
+			}
 		}
 
 		// Stomping kills the enemy; touching from the side respawns the player AND all level enemies
-		if (currentWindow && currentWindow->isOpen()) {
+		if (!playerRespawned && currentWindow && currentWindow->isOpen()) {
 			std::size_t curIdx = static_cast<std::size_t>(currentWindow - windows.data());
 			for (Enemy& enemy : enemies) {
 				if (!enemy.isAlive() || enemy.getWindowIndex() != curIdx) continue;
@@ -987,6 +1343,7 @@ int main() {
 				}
 				windows.clear();
 				enemies.clear();
+				spikes.clear();
 				currentWindow = nullptr;
 				activeDrive = -1;
 				activeLevelNumber = 0;
@@ -1000,9 +1357,10 @@ int main() {
 		}
 
 		// Render AntiVirus windows
-		RenderLevel(windows, currentLevel, currentWindow, player, fireGoal, enemies);
+		RenderLevel(windows, currentLevel, currentWindow, player, fireGoal, enemies, spikes);
 	}
 
+	mainMenu.closeTerminalWindow();
 	driveExplorer.closeContextMenu();
 	for (sf::RenderWindow& win : windows) {
 		if (win.isOpen()) {

@@ -783,6 +783,68 @@ void DriveExplorer::onLevelCompleted(int driveIndex, int levelNumber) {
 	resetAllHovers();
 }
 
+std::optional<LevelLaunchRequest> DriveExplorer::applyDebugShortcut(int shortcutMode) {
+	closeContextMenu();
+
+	// Reset all drives to a clean baseline before applying the target progression state
+	for (DriveState& d : m_drives) {
+		d.unlocked = false;
+		d.level1Cleared = false;
+		d.level2Cleared = false;
+		d.fileDeleted = false;
+	}
+
+	// Drive E is always completed for J, K, and L
+	m_drives[2].unlocked = true;
+	m_drives[2].level1Cleared = true;
+	m_drives[2].fileDeleted = true;
+
+	if (shortcutMode == 1) {
+		// J: Drive E won, start Drive D Level 1
+		m_drives[1].unlocked = true;
+		m_view = ExplorerView::ThisPC;
+		m_currentDrive = -1;
+		layoutAddressBar();
+		resetAllHovers();
+
+		const DriveState& d = m_drives[1];
+		return LevelLaunchRequest{
+			1,
+			1,
+			d.level1Dir,
+			"Art/Levels/E Drive/Level 1/",
+			d.letter + " Firewall "
+		};
+	}
+	else if (shortcutMode == 2) {
+		// K: Drive E won + Drive D Level 1 won -> inside Drive D (PASSWORD folder + ADMINISTRATOR file)
+		m_drives[1].unlocked = true;
+		m_drives[1].level1Cleared = true;
+		m_currentDrive = 1;
+		m_view = ExplorerView::DriveRoot;
+		layoutDriveRootItems();
+		layoutAddressBar();
+		resetAllHovers();
+		return std::nullopt;
+	}
+	else if (shortcutMode == 3) {
+		// L: Drives E and D both won -> This PC with Drive C unlocked
+		m_drives[1].unlocked = true;
+		m_drives[1].level1Cleared = true;
+		m_drives[1].level2Cleared = true;
+		m_drives[1].fileDeleted = true;
+		m_drives[0].unlocked = true;
+
+		m_view = ExplorerView::ThisPC;
+		m_currentDrive = -1;
+		layoutAddressBar();
+		resetAllHovers();
+		return std::nullopt;
+	}
+
+	return std::nullopt;
+}
+
 void DriveExplorer::update(const sf::RenderWindow& mainWindow) {
 	const sf::Vector2i mousePixel = sf::Mouse::getPosition(mainWindow);
 	const sf::Vector2f mouseWorld = mainWindow.mapPixelToCoords(mousePixel);
