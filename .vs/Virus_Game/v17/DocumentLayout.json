@@ -3,6 +3,10 @@
   "WorkspaceRootPath": "E:\\source\\repos\\Virus_Game\\",
   "Documents": [
     {
+      "AbsoluteMoniker": "D:0:0:{38BD92EB-2766-4E02-95AB-7E2FC4826311}|Virus_Game.vcxproj|E:\\source\\repos\\Virus_Game\\Password.cpp||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}",
+      "RelativeMoniker": "D:0:0:{38BD92EB-2766-4E02-95AB-7E2FC4826311}|Virus_Game.vcxproj|solutionrelative:Password.cpp||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}"
+    },
+    {
       "AbsoluteMoniker": "D:0:0:{38BD92EB-2766-4E02-95AB-7E2FC4826311}|Virus_Game.vcxproj|E:\\source\\repos\\Virus_Game\\Source.cpp||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}",
       "RelativeMoniker": "D:0:0:{38BD92EB-2766-4E02-95AB-7E2FC4826311}|Virus_Game.vcxproj|solutionrelative:Source.cpp||{D0E1A5C6-B359-4E41-9B60-3365922C2A22}"
     },
@@ -30,7 +34,7 @@
       "DocumentGroups": [
         {
           "DockedWidth": 200,
-          "SelectedChildIndex": 6,
+          "SelectedChildIndex": 2,
           "Children": [
             {
               "$type": "Bookmark",
@@ -42,7 +46,20 @@
             },
             {
               "$type": "Document",
-              "DocumentIndex": 1,
+              "DocumentIndex": 0,
+              "Title": "Password.cpp",
+              "DocumentMoniker": "E:\\source\\repos\\Virus_Game\\Password.cpp",
+              "RelativeDocumentMoniker": "Password.cpp",
+              "ToolTip": "E:\\source\\repos\\Virus_Game\\Password.cpp",
+              "RelativeToolTip": "Password.cpp",
+              "ViewState": "AgIAAGcAAAAAAAAAAAAnwHMAAAACAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000677|",
+              "WhenOpened": "2026-12-10T18:29:00.701Z",
+              "EditorCaption": ""
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 2,
               "Title": "sound.cpp",
               "DocumentMoniker": "E:\\source\\repos\\Virus_Game\\sound.cpp",
               "RelativeDocumentMoniker": "sound.cpp",
@@ -55,7 +72,7 @@
             },
             {
               "$type": "Document",
-              "DocumentIndex": 2,
+              "DocumentIndex": 3,
               "Title": "sound.h",
               "DocumentMoniker": "E:\\source\\repos\\Virus_Game\\sound.h",
               "RelativeDocumentMoniker": "sound.h",
@@ -68,7 +85,7 @@
             },
             {
               "$type": "Document",
-              "DocumentIndex": 3,
+              "DocumentIndex": 4,
               "Title": "MainMenu.cpp",
               "DocumentMoniker": "E:\\source\\repos\\Virus_Game\\MainMenu.cpp",
               "RelativeDocumentMoniker": "MainMenu.cpp",
@@ -81,7 +98,7 @@
             },
             {
               "$type": "Document",
-              "DocumentIndex": 4,
+              "DocumentIndex": 5,
               "Title": "MainMenu.h",
               "DocumentMoniker": "E:\\source\\repos\\Virus_Game\\MainMenu.h",
               "RelativeDocumentMoniker": "MainMenu.h",
@@ -93,13 +110,13 @@
             },
             {
               "$type": "Document",
-              "DocumentIndex": 0,
+              "DocumentIndex": 1,
               "Title": "Source.cpp",
               "DocumentMoniker": "E:\\source\\repos\\Virus_Game\\Source.cpp",
               "RelativeDocumentMoniker": "Source.cpp",
               "ToolTip": "E:\\source\\repos\\Virus_Game\\Source.cpp",
               "RelativeToolTip": "Source.cpp",
-              "ViewState": "AgIAAAwDAAAAAAAAAAAnwBYDAAAuAAAAAAAAAA==",
+              "ViewState": "AgIAADUDAAAAAAAAAAAnwEQDAAAgAAAAAAAAAA==",
               "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000677|",
               "WhenOpened": "2026-12-09T12:22:41.232Z",
               "EditorCaption": ""

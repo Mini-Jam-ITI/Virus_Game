@@ -260,7 +260,9 @@ bool DriveExplorer::load(const std::string& desktopDir, sf::Vector2f mainSize) {
 	// C: same password-protected structure (password "Fsociety" from Fsociety.png).
 	m_drives[0] = {
 		"C:", "OS (C:)", "PASSWORD", "ADMINISTRATOR",
-		"Art/Levels/C Drive/Level 1/", "Art/Levels/C Drive/Level 2/",
+		// There is no C Drive Level 2 art folder yet, so both C: levels reuse
+		// the 5-window C Drive Level 1 art until dedicated art is supplied.
+		"Art/Levels/C Drive/Level 1/", "Art/Levels/C Drive/Level 1/",
 		"Fsociety",
 		true, false, false, false, false
 	};

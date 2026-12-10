@@ -2,6 +2,7 @@
 
 #include <SFML/Graphics.hpp>
 #include <cstddef>
+#include <optional>
 #include <string>
 
 enum class PasswordDialogResult
@@ -41,6 +42,12 @@ private:
 	sf::RenderWindow m_window;
 	sf::Font m_font;
 	bool m_hasFont = false;
+
+	// Password-window art (Art/Desktop/Folders/Enter Password.png)
+	sf::Texture m_backgroundTex;
+	std::optional<sf::Sprite> m_backgroundSprite;
+	bool m_hasBackground = false;
+	float m_uiScale = 1.f;
 
 	std::string m_expectedPassword;
 	std::string m_prompt = "Password: ";

@@ -252,9 +252,50 @@ sf::Image BuildHitboxOutline(const sf::Image& src, unsigned int thickness = 2) {
 	return outline;
 }
 
+namespace
+{
+	bool IsLevelWindowFileName(const std::filesystem::path& path, std::size_t windowNumber)
+	{
+		if (path.extension() != ".png") return false;
+
+		const std::string stem = path.stem().string();
+		const std::string prefix = std::to_string(windowNumber);
+		if (stem.size() < prefix.size()) return false;
+		if (stem.compare(0, prefix.size(), prefix) != 0) return false;
+
+		// Accept "4.png" as well as descriptive names like "4 upper right.png",
+		// but never treat "40.png" as window 4.
+		return stem.size() == prefix.size() ||
+		       stem[prefix.size()] < '0' ||
+		       stem[prefix.size()] > '9';
+	}
+}
+
+std::string FindLevelWindowPath(const std::string& levelDir, std::size_t windowNumber) {
+	const std::string exactPath = levelDir + std::to_string(windowNumber) + ".png";
+	if (std::filesystem::exists(exactPath)) {
+		return exactPath;
+	}
+
+	// Some level folders use descriptive names (e.g. C Drive Level 1's
+	// "4 upper right.png" and "5 lower right.png"), so fall back to any PNG
+	// whose name starts with the window number.
+	std::error_code ec;
+	for (const std::filesystem::directory_entry& entry :
+		std::filesystem::directory_iterator(levelDir, std::filesystem::directory_options::skip_permission_denied, ec)) {
+		if (ec) break;
+		if (!entry.is_regular_file(ec)) continue;
+		if (IsLevelWindowFileName(entry.path(), windowNumber)) {
+			return entry.path().string();
+		}
+	}
+
+	return {};
+}
+
 std::size_t CountLevelWindows(const std::string& levelDir) {
 	std::size_t count = 0;
-	while (std::filesystem::exists(levelDir + std::to_string(count + 1) + ".png")) {
+	while (!FindLevelWindowPath(levelDir, count + 1).empty()) {
 		++count;
 	}
 	return count;
@@ -274,9 +315,9 @@ void LoadLevel(LevelAssets& level, const std::string& levelDir, std::size_t wind
 	level.levelTextures.resize(windowCount);
 	level.levelHitboxOutlines.resize(windowCount);
 	for (std::size_t i = 0; i < windowCount; ++i) {
-		std::string path = levelDir + std::to_string(i + 1) + ".png";
-		if (!level.levelImages[i].loadFromFile(path)) {
-			cerr << "Failed to load: " << path << endl;
+		std::string path = FindLevelWindowPath(levelDir, i + 1);
+		if (path.empty() || !level.levelImages[i].loadFromFile(path)) {
+			cerr << "Failed to load: " << (path.empty() ? levelDir + std::to_string(i + 1) + ".png" : path) << endl;
 			continue;
 		}
 		if (!level.levelTextures[i].loadFromImage(level.levelImages[i])) {
