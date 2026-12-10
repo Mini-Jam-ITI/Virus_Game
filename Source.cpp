@@ -23,7 +23,10 @@ const float M_PI = 3.14159265358979323846;
 constexpr float PPM = 100.0f;
 
 const float blueDuration = 3.f;
+const float outroDelayDuration = 2.5f;
 float creditsTimer = 0.f;
+bool pendingOutro = false;
+float outroDelayTimer = 0.f;
 
 struct Vec2 {
 	float x, y;
@@ -651,9 +654,11 @@ std::vector<EnemySpawnSpec> GetEnemySpawnsForLevel(int driveIndex, int levelNumb
 		};
 	}
 
-	// Level 5: C Drive - Level 2 (8 windows, no enemies)
+	// Future Level 5: C Drive - Level 2
 	if (driveIndex == 0 && levelNumber == 2) {
-		return {};
+		return {
+			{ 2, 0.5f, 135.f }
+		};
 	}
 
 	// Default fallback for any newly added level
@@ -989,6 +994,8 @@ int main() {
 		else return false;
 
 		mainMenu.closeTerminalWindow();
+		pendingOutro = false;
+		outroDelayTimer = 0.f;
 		screenState = ScreenState::Desktop;
 		closeActiveLevel();
 
@@ -1053,7 +1060,7 @@ int main() {
 					mainWindow.close();
 				}
 			}
-			else if (screenState == ScreenState::Desktop && activeDrive == -1) {
+			else if (screenState == ScreenState::Desktop && activeDrive == -1 && !pendingOutro) {
 				if (auto req = driveExplorer.handleMainEvent(*event, mainWindow)) {
 					launchLevel(*req);
 				}
@@ -1124,7 +1131,7 @@ int main() {
 			continue;
 		}
 
-		if (activeDrive == -1) {
+		if (activeDrive == -1 && !pendingOutro) {
 			driveExplorer.pollContextMenuEvents(mainWindow);
 		}
 
@@ -1174,6 +1181,18 @@ int main() {
 		}
 
 		float dt = std::min(clock.restart().asSeconds(), 0.05f);
+
+		if (pendingOutro) {
+			outroDelayTimer += dt;
+			if (outroDelayTimer >= outroDelayDuration) {
+				pendingOutro = false;
+				outroDelayTimer = 0.f;
+				driveExplorer.closeContextMenu();
+				creditsTimer = 0.f;
+				screenState = ScreenState::Credits;
+				continue;
+			}
+		}
 
 		// Update hover state on main fullscreen explorer window
 		if (activeDrive == -1) {
@@ -1481,6 +1500,11 @@ int main() {
 
 				// Level 1 -> open drive interior; Level 2 -> open internal folder components
 				driveExplorer.onLevelCompleted(completedDrive, completedLevel);
+
+				if (completedDrive == 0 && completedLevel == 2) {
+					pendingOutro = true;
+					outroDelayTimer = 0.f;
+				}
 
 				mainWindow.requestFocus();
 				continue;
