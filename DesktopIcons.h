@@ -15,7 +15,8 @@ class DesktopIcons {
 public:
 	enum class Action {
 		None,
-		OpenThisPc
+		OpenThisPc,
+		OpenIti
 	};
 
 	bool load(const std::string& assetDir, sf::Vector2f screenSize);
@@ -36,7 +37,7 @@ private:
 		sf::FloatRect bounds{};
 		float scale = 1.f;
 		bool hovered = false;
-		bool clickable = false;
+		Action action = Action::None;
 	};
 
 	std::array<Icon, 6> m_icons;

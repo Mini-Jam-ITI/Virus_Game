@@ -50,7 +50,7 @@ namespace {
 		float x = 0.f;
 		int row = 0;
 		bool centerHorizontally = true;
-		bool clickable = false;
+		DesktopIcons::Action action = DesktopIcons::Action::None;
 	};
 }
 
@@ -67,12 +67,12 @@ bool DesktopIcons::load(const std::string& assetDir, sf::Vector2f screenSize) {
 	const float rightColumnLeft = 148.f * uiScale;
 
 	const std::array<IconSpec, 6> specs = { {
-		{ "THIS PC.png",       "THIS PC02.png",       leftColumnCenter, 0, true,  true  },
-		{ "ITI.png",           "ITI02.png",           rightColumnLeft,  0, false, false },
-		{ "RECYCLE BIN.png",   "RECYCLE BIN02.png",   leftColumnCenter, 1, true,  false },
-		{ "TOR.png",           "TOR02.png",           leftColumnCenter, 2, true,  false },
-		{ "MAYA 2024.png",     "MAYA 2024 02_.png",   leftColumnCenter, 3, true,  false },
-		{ "UNREAL ENGINE.png", "UNREAL ENGINE02.png", leftColumnCenter, 4, true,  false }
+		{ "THIS PC.png",       "THIS PC02.png",       leftColumnCenter, 0, true,  DesktopIcons::Action::OpenThisPc },
+		{ "ITI.png",           "ITI02.png",           rightColumnLeft,  0, false, DesktopIcons::Action::OpenIti },
+		{ "RECYCLE BIN.png",   "RECYCLE BIN02.png",   leftColumnCenter, 1, true,  DesktopIcons::Action::None },
+		{ "TOR.png",           "TOR02.png",           leftColumnCenter, 2, true,  DesktopIcons::Action::None },
+		{ "MAYA 2024.png",     "MAYA 2024 02_.png",   leftColumnCenter, 3, true,  DesktopIcons::Action::None },
+		{ "UNREAL ENGINE.png", "UNREAL ENGINE02.png", leftColumnCenter, 4, true,  DesktopIcons::Action::None }
 	} };
 
 	for (std::size_t i = 0; i < m_icons.size(); ++i) {
@@ -124,7 +124,7 @@ bool DesktopIcons::load(const std::string& assetDir, sf::Vector2f screenSize) {
 		}
 
 		icon.bounds = sf::FloatRect(icon.position, icon.size);
-		icon.clickable = spec.clickable;
+		icon.action = spec.action;
 	}
 
 	return ok;
@@ -151,11 +151,11 @@ DesktopIcons::Action DesktopIcons::handleEvent(const sf::Event& event, const sf:
 
 	const sf::Vector2f mouseWorld = window.mapPixelToCoords(pressed->position);
 	for (Icon& icon : m_icons) {
-		if (!icon.clickable || icon.normalTexture.getSize().x == 0u) {
+		if (icon.action == Action::None || icon.normalTexture.getSize().x == 0u) {
 			continue;
 		}
 		if (icon.bounds.contains(mouseWorld)) {
-			return Action::OpenThisPc;
+			return icon.action;
 		}
 	}
 

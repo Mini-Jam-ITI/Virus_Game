@@ -862,11 +862,13 @@ int main() {
 		MainMenu,
 		Intro,
 		Desktop,
+		Outro,
 		Credits,
 		SoundMenu
 	};
 	ScreenState screenState = ScreenState::MainMenu;
 	float introEndTimer = 0.f;
+	float outroTimer = 0.f;
 
 	sf::Texture blueScreenTexture;
 	if (!blueScreenTexture.loadFromFile("Art/menu_assets/Blue Screen.png")) {
@@ -885,6 +887,41 @@ int main() {
 
 	sf::RectangleShape redScreenRect(mainSize);
 	redScreenRect.setTexture(&redScreenTexture, true);
+
+	auto loadMenuAsset = [](sf::Texture& tex, const std::string& baseName) -> bool {
+		const std::string dir = "Art/menu_assets/";
+		for (const char* ext : { ".jpeg", ".jpg", ".png", ".JPEG", ".JPG", ".PNG" }) {
+			if (std::filesystem::exists(dir + baseName + ext)) {
+				if (tex.loadFromFile(dir + baseName + ext)) {
+					tex.setSmooth(true);
+					return true;
+				}
+			}
+		}
+		std::error_code ec;
+		for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
+			if (!entry.is_regular_file(ec)) continue;
+			std::string stem = entry.path().stem().string();
+			std::transform(stem.begin(), stem.end(), stem.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+			std::string target = baseName;
+			std::transform(target.begin(), target.end(), target.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+			if (stem == target && tex.loadFromFile(entry.path())) {
+				tex.setSmooth(true);
+				return true;
+			}
+		}
+		cerr << "Failed to load menu asset: " << dir << baseName << endl;
+		return false;
+		};
+
+	sf::Texture creditsScreenTexture;
+	loadMenuAsset(creditsScreenTexture, "CREDITS");
+
+	sf::RectangleShape creditsScreenRect(mainSize);
+	creditsScreenRect.setTexture(&creditsScreenTexture, true);
+
+	sf::Texture itiScreenTexture;
+	loadMenuAsset(itiScreenTexture, "itiscreen");
 
 	MainMenu mainMenu;
 	mainMenu.load("Art/menu_assets/", mainSize);
@@ -915,6 +952,11 @@ int main() {
 	float virusJumpTime = 0.f;
 	constexpr float kVirusJumpDuration = 0.8f;
 
+	// Separate popup window for the desktop ITI icon (Art/menu_assets/itiscreen.png)
+	sf::RenderWindow itiWindow;
+	const sf::FloatRect itiCloseBounds({ mainSize.x - 64.f, 8.f }, { 56.f, 56.f });
+	const sf::Vector2f itiCloseCenter = itiCloseBounds.position + itiCloseBounds.size * 0.5f;
+
 	auto enterDesktop = [&](bool introFinishedNaturally) {
 		screenState = ScreenState::Desktop;
 		virusOnDesktop = introFinishedNaturally && intro.hasVirus();
@@ -926,11 +968,61 @@ int main() {
 		if (thisPcWindow.isOpen()) {
 			thisPcWindow.close();
 		}
+		if (itiWindow.isOpen()) {
+			itiWindow.close();
+		}
 		driveExplorer.closeContextMenu();
 		driveExplorer.resetAllHovers();
 		desktopIcons.resetHovers();
 		mainWindow.requestFocus();
-	};
+		};
+
+	auto openItiWindow = [&]() {
+		if (itiWindow.isOpen()) {
+			itiWindow.requestFocus();
+			return;
+		}
+		if (itiScreenTexture.getSize().x == 0u || itiScreenTexture.getSize().y == 0u) {
+			return;
+		}
+
+		const sf::Vector2u desktop = sf::VideoMode::getDesktopMode().size;
+		const sf::Vector2u texSz = itiScreenTexture.getSize();
+		const float maxW = static_cast<float>(desktop.x) * 0.65f;
+		const float maxH = static_cast<float>(desktop.y) * 0.72f;
+		const float scale = std::min({ 1.f, maxW / static_cast<float>(texSz.x), maxH / static_cast<float>(texSz.y) });
+		const unsigned int winW = std::max(1u, static_cast<unsigned int>(std::round(static_cast<float>(texSz.x) * scale)));
+		const unsigned int winH = std::max(1u, static_cast<unsigned int>(std::round(static_cast<float>(texSz.y) * scale)));
+
+		itiWindow.create(sf::VideoMode({ winW, winH }), "ITI", sf::Style::None);
+		const sf::Vector2u actualSize = itiWindow.getSize();
+		itiWindow.setPosition({
+			static_cast<int>((desktop.x - actualSize.x) / 2u),
+			static_cast<int>((desktop.y - actualSize.y) / 2u)
+			});
+		itiWindow.setFramerateLimit(60);
+
+		sf::View itiView;
+		itiView.setCenter(mainSize * 0.5f);
+		itiView.setSize(mainSize);
+		itiWindow.setView(itiView);
+
+		SetWindowOwner(itiWindow, mainWindow);
+		if (customCursorLoaded) {
+			cursor.hideSystemCursor(itiWindow);
+		}
+		desktopIcons.resetHovers();
+		itiWindow.requestFocus();
+		};
+
+	auto closeItiWindow = [&]() {
+		if (!itiWindow.isOpen()) {
+			return;
+		}
+		itiWindow.close();
+		desktopIcons.resetHovers();
+		mainWindow.requestFocus();
+		};
 
 	// Play the intro before entering the desktop; skip it if its assets are missing.
 	auto beginIntro = [&]() {
@@ -947,7 +1039,7 @@ int main() {
 		virusJumpActive = false;
 		virusDialoguePending = false;
 		mainWindow.requestFocus();
-	};
+		};
 
 	auto openThisPcWindow = [&](bool animateVirus) {
 		if (thisPcWindow.isOpen()) {
@@ -965,7 +1057,7 @@ int main() {
 		thisPcWindow.setPosition({
 			static_cast<int>((desktop.x - actualSize.x) / 2u),
 			static_cast<int>((desktop.y - actualSize.y) / 2u)
-		});
+			});
 		thisPcWindow.setFramerateLimit(60);
 
 		// The explorer art and layout are authored for the desktop resolution.
@@ -995,7 +1087,7 @@ int main() {
 		}
 
 		thisPcWindow.requestFocus();
-	};
+		};
 
 	auto closeThisPcWindow = [&](bool returnVirusToDesktop) {
 		if (!thisPcWindow.isOpen()) {
@@ -1018,7 +1110,7 @@ int main() {
 		}
 		desktopIcons.resetHovers();
 		mainWindow.requestFocus();
-	};
+		};
 
 	auto spawnLevelEnemies = [&](int driveIndex, int levelNumber) {
 		enemies.clear();
@@ -1255,10 +1347,13 @@ int main() {
 						screenState = ScreenState::MainMenu;
 						mainMenu.openTerminalWindow(mainWindow);
 					}
-					else if (screenState == ScreenState::Credits) {
+					else if (screenState == ScreenState::Credits || screenState == ScreenState::Outro) {
 						screenState = ScreenState::MainMenu;
 						mainMenu.resetHover();
 						mainMenu.openTerminalWindow(mainWindow);
+					}
+					else if (screenState == ScreenState::Desktop && itiWindow.isOpen()) {
+						closeItiWindow();
 					}
 					else if (screenState == ScreenState::Desktop && thisPcWindow.isOpen()) {
 						if (driveExplorer.isContextMenuOpen()) {
@@ -1277,7 +1372,9 @@ int main() {
 					}
 				}
 				else if (screenState != ScreenState::Credits &&
+					screenState != ScreenState::Outro &&
 					!(screenState == ScreenState::Desktop && driveExplorer.isContextMenuOpen())) {
+					if (itiWindow.isOpen()) closeItiWindow();
 					tryHandleDebugShortcut(keyPressed->code);
 				}
 			}
@@ -1333,9 +1430,13 @@ int main() {
 					}
 				}
 			}
-			else if (screenState == ScreenState::Desktop && activeDrive == -1 && !thisPcWindow.isOpen()) {
-				if (desktopIcons.handleEvent(*event, mainWindow) == DesktopIcons::Action::OpenThisPc) {
+			else if (screenState == ScreenState::Desktop && activeDrive == -1 && !thisPcWindow.isOpen() && !itiWindow.isOpen() && !pendingOutro) {
+				const auto iconAction = desktopIcons.handleEvent(*event, mainWindow);
+				if (iconAction == DesktopIcons::Action::OpenThisPc) {
 					openThisPcWindow(true);
+				}
+				else if (iconAction == DesktopIcons::Action::OpenIti) {
+					openItiWindow();
 				}
 			}
 		}
@@ -1437,10 +1538,22 @@ int main() {
 		}
 
 		if (screenState == ScreenState::Credits) {
-			creditsTimer += clock.restart().asSeconds();
+			clock.restart();
 
 			mainWindow.clear(sf::Color::Black);
-			if (creditsTimer < blueDuration) {
+			if (creditsScreenTexture.getSize().x > 0u) {
+				mainWindow.draw(creditsScreenRect);
+			}
+			cursor.draw(mainWindow);
+			mainWindow.display();
+			continue;
+		}
+
+		if (screenState == ScreenState::Outro) {
+			outroTimer += clock.restart().asSeconds();
+
+			mainWindow.clear(sf::Color::Black);
+			if (outroTimer < blueDuration) {
 				if (blueScreenTexture.getSize().x > 0u) {
 					mainWindow.draw(blueScreenRect);
 				}
@@ -1451,6 +1564,33 @@ int main() {
 			cursor.draw(mainWindow);
 			mainWindow.display();
 			continue;
+		}
+
+		// Poll the separate ITI popup window
+		if (itiWindow.isOpen()) {
+			while (const auto event = itiWindow.pollEvent()) {
+				if (event->is<sf::Event::Closed>()) {
+					closeItiWindow();
+					break;
+				}
+				if (const auto* keyPressed = event->getIf<sf::Event::KeyPressed>()) {
+					if (keyPressed->code == sf::Keyboard::Key::Escape) {
+						closeItiWindow();
+						break;
+					}
+					else if (tryHandleDebugShortcut(keyPressed->code)) {
+						closeItiWindow();
+						break;
+					}
+				}
+				if (const auto* pressed = event->getIf<sf::Event::MouseButtonPressed>()) {
+					if (pressed->button == sf::Mouse::Button::Left &&
+						itiCloseBounds.contains(itiWindow.mapPixelToCoords(pressed->position))) {
+						closeItiWindow();
+						break;
+					}
+				}
+			}
 		}
 
 		// Poll the separate This PC window (explorer, close button, its own keys)
@@ -1501,10 +1641,23 @@ int main() {
 					// Check the close button before the explorer so an address
 					// bar or icon hit test cannot swallow the click.
 					if (const auto* pressed = event->getIf<sf::Event::MouseButtonPressed>()) {
+						const sf::Vector2f clickWorld = thisPcWindow.mapPixelToCoords(pressed->position);
 						if (pressed->button == sf::Mouse::Button::Left &&
-							thisPcCloseBounds.contains(thisPcWindow.mapPixelToCoords(pressed->position))) {
+							thisPcCloseBounds.contains(clickWorld)) {
 							closeThisPcWindow(true);
 							break;
+						}
+
+						// Absorb clicks on the virus helper so clicking it doesn't pass through to the explorer
+						if (virusInThisPc && intro.hasVirus()) {
+							const sf::Vector2f vSize = intro.getVirusSize();
+							const sf::FloatRect virusBounds(
+								{ mainSize.x - vSize.x - 24.f, mainSize.y - vSize.y - 12.f },
+								vSize
+							);
+							if (virusBounds.contains(clickWorld)) {
+								continue;
+							}
 						}
 					}
 
@@ -1581,13 +1734,16 @@ int main() {
 				if (thisPcWindow.isOpen()) {
 					thisPcWindow.close();
 				}
+				if (itiWindow.isOpen()) {
+					itiWindow.close();
+				}
 				virusInThisPc = false;
 				virusOnDesktop = false;
 				virusJumpActive = false;
 				virusDialoguePending = false;
 				intro.stopDialogue();
-				creditsTimer = 0.f;
-				screenState = ScreenState::Credits;
+				outroTimer = 0.f;
+				screenState = ScreenState::Outro;
 				mainWindow.requestFocus();
 				continue;
 			}
@@ -1598,8 +1754,8 @@ int main() {
 			driveExplorer.update(thisPcWindow);
 		}
 
-		// Desktop icon hover is only meaningful when This PC is closed.
-		if (activeDrive == -1 && !thisPcWindow.isOpen()) {
+		// Desktop icon hover is only meaningful when This PC and ITI windows are closed.
+		if (activeDrive == -1 && !thisPcWindow.isOpen() && !itiWindow.isOpen()) {
 			desktopIcons.update(mainWindow);
 		}
 		else {
@@ -1633,6 +1789,38 @@ int main() {
 		}
 		cursor.draw(mainWindow);
 		mainWindow.display();
+
+		// Render the ITI thank-you window on top of the desktop when open.
+		if (itiWindow.isOpen()) {
+			itiWindow.clear(sf::Color(220, 220, 220));
+
+			sf::RectangleShape itiRect(mainSize);
+			itiRect.setTexture(&itiScreenTexture, true);
+			itiWindow.draw(itiRect);
+
+			const sf::Vector2f closeMouse = itiWindow.mapPixelToCoords(sf::Mouse::getPosition(itiWindow));
+			const bool closeHovered = itiCloseBounds.contains(closeMouse);
+
+			sf::CircleShape closeCircle(20.f);
+			closeCircle.setOrigin({ 20.f, 20.f });
+			closeCircle.setPosition(itiCloseCenter);
+			closeCircle.setFillColor(closeHovered ? sf::Color(225, 70, 70) : sf::Color(175, 45, 45));
+			closeCircle.setOutlineThickness(2.f);
+			closeCircle.setOutlineColor(sf::Color(255, 255, 255, 210));
+			itiWindow.draw(closeCircle);
+
+			sf::RectangleShape closeX({ 19.f, 3.f });
+			closeX.setOrigin({ 9.5f, 1.5f });
+			closeX.setPosition(itiCloseCenter);
+			closeX.setFillColor(sf::Color::White);
+			closeX.setRotation(sf::degrees(45.f));
+			itiWindow.draw(closeX);
+			closeX.setRotation(sf::degrees(-45.f));
+			itiWindow.draw(closeX);
+
+			cursor.draw(itiWindow);
+			itiWindow.display();
+		}
 
 		// Render the real This PC window on top of the desktop.
 		if (thisPcWindow.isOpen()) {
@@ -2013,6 +2201,9 @@ int main() {
 	driveExplorer.closeContextMenu();
 	if (thisPcWindow.isOpen()) {
 		thisPcWindow.close();
+	}
+	if (itiWindow.isOpen()) {
+		itiWindow.close();
 	}
 	for (sf::RenderWindow& win : windows) {
 		if (win.isOpen()) {
