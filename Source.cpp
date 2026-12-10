@@ -1578,8 +1578,17 @@ int main() {
 				pendingOutro = false;
 				outroDelayTimer = 0.f;
 				driveExplorer.closeContextMenu();
+				if (thisPcWindow.isOpen()) {
+					thisPcWindow.close();
+				}
+				virusInThisPc = false;
+				virusOnDesktop = false;
+				virusJumpActive = false;
+				virusDialoguePending = false;
+				intro.stopDialogue();
 				creditsTimer = 0.f;
 				screenState = ScreenState::Credits;
+				mainWindow.requestFocus();
 				continue;
 			}
 		}
