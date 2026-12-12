@@ -25,8 +25,8 @@ const float M_PI = 3.14159265358979323846;
 constexpr float PPM = 100.0f;
 
 const float blueDuration = 3.f;
-const float outroDelayDuration = 2.5f;
-float creditsTimer = 0.f;
+const float redDuration = 5.f;
+const float outroDelayDuration = 1.5f;
 bool pendingOutro = false;
 float outroDelayTimer = 0.f;
 
@@ -217,45 +217,8 @@ struct LevelAssets {
 	sf::Texture bgTexture;
 	std::vector<sf::Texture> levelTextures;
 	std::vector<sf::Image> levelImages;
-	std::vector<sf::Texture> levelHitboxOutlines;
 };
 
-sf::Image BuildHitboxOutline(const sf::Image& src, unsigned int thickness = 2) {
-	sf::Vector2u size = src.getSize();
-	sf::Image outline(size, sf::Color::Transparent);
-	if (size.x == 0 || size.y == 0) return outline;
-
-	auto isSolid = [&](int x, int y) {
-		if (x < 0 || y < 0 || x >= static_cast<int>(size.x) || y >= static_cast<int>(size.y)) {
-			return false;
-		}
-		return src.getPixel({ static_cast<unsigned int>(x), static_cast<unsigned int>(y) }).a > 128;
-		};
-
-	const int t = static_cast<int>(thickness);
-	for (unsigned int y = 0; y < size.y; ++y) {
-		for (unsigned int x = 0; x < size.x; ++x) {
-			if (!isSolid(static_cast<int>(x), static_cast<int>(y))) continue;
-
-			bool onEdge = false;
-			for (int dy = -t; dy <= t && !onEdge; ++dy) {
-				for (int dx = -t; dx <= t; ++dx) {
-					if (dx == 0 && dy == 0) continue;
-					if (!isSolid(static_cast<int>(x) + dx, static_cast<int>(y) + dy)) {
-						onEdge = true;
-						break;
-					}
-				}
-			}
-
-			if (onEdge) {
-				outline.setPixel({ x, y }, sf::Color::Red);
-			}
-		}
-	}
-
-	return outline;
-}
 
 namespace
 {
@@ -318,7 +281,6 @@ void LoadLevel(LevelAssets& level, const std::string& levelDir, std::size_t wind
 
 	level.levelImages.resize(windowCount);
 	level.levelTextures.resize(windowCount);
-	level.levelHitboxOutlines.resize(windowCount);
 	for (std::size_t i = 0; i < windowCount; ++i) {
 		std::string path = FindLevelWindowPath(levelDir, i + 1);
 		if (path.empty() || !level.levelImages[i].loadFromFile(path)) {
@@ -329,11 +291,6 @@ void LoadLevel(LevelAssets& level, const std::string& levelDir, std::size_t wind
 			cerr << "Failed to create texture from: " << path << endl;
 		}
 		level.levelTextures[i].setSmooth(true);
-
-		sf::Image outlineImg = BuildHitboxOutline(level.levelImages[i], 2);
-		if (!level.levelHitboxOutlines[i].loadFromImage(outlineImg)) {
-			cerr << "Failed to create hitbox outline for: " << path << endl;
-		}
 	}
 }
 
@@ -471,7 +428,6 @@ struct SpikeHazard {
 	std::size_t windowIndex = 0;
 	sf::Image image;
 	sf::Texture texture;
-	sf::Texture hitboxOutline;
 	sf::Vector2f localPos{};
 	sf::Vector2f size{};
 };
@@ -551,9 +507,6 @@ void LoadLevelSpikes(
 			continue;
 		}
 		hazard.texture.setSmooth(true);
-
-		sf::Image outlineImg = BuildHitboxOutline(hazard.image, 2);
-		(void)hazard.hitboxOutline.loadFromImage(outlineImg);
 
 		sf::Vector2f winSize(windows[spec.windowIndex].getSize());
 		sf::Vector2u levelImgSize = level.levelImages[spec.windowIndex].getSize();
@@ -702,13 +655,6 @@ void RenderLevel(
 				levelRect.setTexture(&level.levelTextures[i], true);
 				levelRect.setPosition({ 0.f, winSize.y - drawHeight });
 				win.draw(levelRect);
-
-				if (i < level.levelHitboxOutlines.size() && level.levelHitboxOutlines[i].getSize().x > 0) {
-					sf::RectangleShape outlineRect({ winSize.x, drawHeight });
-					outlineRect.setTexture(&level.levelHitboxOutlines[i], true);
-					outlineRect.setPosition({ 0.f, winSize.y - drawHeight });
-					win.draw(outlineRect);
-				}
 			}
 		}
 
@@ -720,13 +666,6 @@ void RenderLevel(
 			spikeRect.setTexture(&spike.texture, true);
 			spikeRect.setPosition(spike.localPos);
 			win.draw(spikeRect);
-
-			if (spike.hitboxOutline.getSize().x > 0u) {
-				sf::RectangleShape spikeOutline(spike.size);
-				spikeOutline.setTexture(&spike.hitboxOutline, true);
-				spikeOutline.setPosition(spike.localPos);
-				win.draw(spikeOutline);
-			}
 		}
 
 		if (i == windows.size() - 1 && fire.frames[fire.currentFrame].getSize().x > 0) {
@@ -734,19 +673,12 @@ void RenderLevel(
 			fireRect.setTexture(&fire.frames[fire.currentFrame], true);
 			fireRect.setPosition(fire.localPos);
 			win.draw(fireRect);
-
-			sf::RectangleShape fireHitboxOutline(fire.size);
-			fireHitboxOutline.setPosition(fire.localPos);
-			fireHitboxOutline.setFillColor(sf::Color::Transparent);
-			fireHitboxOutline.setOutlineColor(sf::Color::Red);
-			fireHitboxOutline.setOutlineThickness(2.f);
-			win.draw(fireHitboxOutline);
 		}
 
 		// Draw alive enemies belonging to window i
 		for (const Enemy& enemy : enemies) {
 			if (enemy.getWindowIndex() == i) {
-				enemy.draw(win, true);
+				enemy.draw(win);
 			}
 		}
 
@@ -758,14 +690,6 @@ void RenderLevel(
 
 		if (&win == currentWindow) {
 			player.draw(win);
-
-			sf::FloatRect hb = player.getHitbox();
-			sf::RectangleShape playerHitboxOutline(hb.size);
-			playerHitboxOutline.setPosition(hb.position);
-			playerHitboxOutline.setFillColor(sf::Color::Transparent);
-			playerHitboxOutline.setOutlineColor(sf::Color::Red);
-			playerHitboxOutline.setOutlineThickness(2.f);
-			win.draw(playerHitboxOutline);
 		}
 		cursor.draw(win);
 		win.display();
@@ -862,9 +786,9 @@ int main() {
 		MainMenu,
 		Intro,
 		Desktop,
-		Outro,
-		Credits,
-		SoundMenu
+		Outro
+		// Settings/Credits are pages inside MainMenu's terminal window,
+		// so they share the MainMenu state (same window + desktop behind)
 	};
 	ScreenState screenState = ScreenState::MainMenu;
 	float introEndTimer = 0.f;
@@ -914,12 +838,6 @@ int main() {
 		return false;
 		};
 
-	sf::Texture creditsScreenTexture;
-	loadMenuAsset(creditsScreenTexture, "CREDITS");
-
-	sf::RectangleShape creditsScreenRect(mainSize);
-	creditsScreenRect.setTexture(&creditsScreenTexture, true);
-
 	sf::Texture itiScreenTexture;
 	loadMenuAsset(itiScreenTexture, "itiscreen");
 
@@ -943,8 +861,6 @@ int main() {
 	// The real, separate This PC window.  It is created only when the desktop
 	// "THIS PC" icon is clicked.
 	sf::RenderWindow thisPcWindow;
-	const sf::FloatRect thisPcCloseBounds({ mainSize.x - 64.f, 8.f }, { 56.f, 56.f });
-	const sf::Vector2f thisPcCloseCenter = thisPcCloseBounds.position + thisPcCloseBounds.size * 0.5f;
 	bool virusOnDesktop = false;
 	bool virusInThisPc = false;
 	bool virusJumpActive = false;
@@ -954,8 +870,6 @@ int main() {
 
 	// Separate popup window for the desktop ITI icon (Art/menu_assets/itiscreen.png)
 	sf::RenderWindow itiWindow;
-	const sf::FloatRect itiCloseBounds({ mainSize.x - 64.f, 8.f }, { 56.f, 56.f });
-	const sf::Vector2f itiCloseCenter = itiCloseBounds.position + itiCloseBounds.size * 0.5f;
 
 	auto enterDesktop = [&](bool introFinishedNaturally) {
 		screenState = ScreenState::Desktop;
@@ -994,7 +908,7 @@ int main() {
 		const unsigned int winW = std::max(1u, static_cast<unsigned int>(std::round(static_cast<float>(texSz.x) * scale)));
 		const unsigned int winH = std::max(1u, static_cast<unsigned int>(std::round(static_cast<float>(texSz.y) * scale)));
 
-		itiWindow.create(sf::VideoMode({ winW, winH }), "ITI", sf::Style::None);
+		itiWindow.create(sf::VideoMode({ winW, winH }), "ITI", sf::Style::Titlebar | sf::Style::Close);
 		const sf::Vector2u actualSize = itiWindow.getSize();
 		itiWindow.setPosition({
 			static_cast<int>((desktop.x - actualSize.x) / 2u),
@@ -1049,7 +963,7 @@ int main() {
 
 		const sf::Vector2u desktop = sf::VideoMode::getDesktopMode().size;
 		const sf::Vector2u windowSize(1280u, 720u);
-		thisPcWindow.create(sf::VideoMode(windowSize), "This PC", sf::Style::None);
+		thisPcWindow.create(sf::VideoMode(windowSize), "This PC", sf::Style::Titlebar | sf::Style::Close);
 
 		// On DPI-scaled displays the real client size can differ from the
 		// requested size, so center using what was actually created.
@@ -1164,11 +1078,8 @@ int main() {
 			windowCount = 4;
 		}
 
-		std::vector<std::string> titles;
-		titles.reserve(windowCount);
-		for (std::size_t i = 0; i < windowCount; ++i) {
-			titles.push_back(req.windowTitlePrefix + std::to_string(i + 1));
-		}
+		// Every level window shares the same title, e.g. "C: Firewall" (no numbers)
+		std::vector<std::string> titles(windowCount, req.windowTitle);
 
 		windows = createRandomWindows(titles.size(), titles, { 500u, 500u });
 		sf::RenderWindow& levelOwner = thisPcWindow.isOpen() ? thisPcWindow : mainWindow;
@@ -1246,84 +1157,31 @@ int main() {
 		return true;
 		};
 
-	// ---------- Settings page assets (ported from the older Sound/ version) ----------
-	std::size_t soundLevel = 1;
-
-	sf::Texture panelTexture;
-	if (!panelTexture.loadFromFile("Art/menu_assets/mainmenu panel.png"))
-	{
-		cerr << "Failed to load: Art/menu_assets/mainmenu panel.png" << endl;
-	}
-	panelTexture.setSmooth(true);
-
-	sf::RectangleShape settingsPanel(mainSize);
-	settingsPanel.setTexture(&panelTexture, true);
-	// The older version loaded sound2.png/sound3.png/sound4.png for the arcs;
-	// those arcs already exist here as 2.png/3.png/4.png.
-	const std::array<std::string, 5> soundFiles = {
-		"mute.png", "sound1.png", "2.png", "3.png", "4.png"
-	};
-
-	std::array<sf::Texture, 5> soundTexture;
-	for (std::size_t i = 0; i < soundTexture.size(); ++i)
-	{
-		std::string path = "Art/menu_assets/" + soundFiles[i];
-		if (!soundTexture[i].loadFromFile(path)) {
-			cerr << "Failed to load: " << path << endl;
-		}
-		soundTexture[i].setSmooth(true);
-	}
-
-	// ---- Layout (tweak these two) ----
-	const float soundScale = 1.0f;   // make the whole icon bigger/smaller
-	const float arcGap = 6.f;    // space between arcs
-
-	std::array<sf::RectangleShape, 5> soundLayers;
-	for (std::size_t i = 0; i < soundLayers.size(); ++i) {
-		sf::Vector2f sz = sf::Vector2f(soundTexture[i].getSize()) * soundScale;
-		soundLayers[i].setSize(sz);
-		soundLayers[i].setTexture(&soundTexture[i], true);
-	}
-
-	// Total width = speaker + all arcs, so the whole icon is centered on screen
-	float totalW = soundLayers[1].getSize().x;
-	for (int i = 2; i <= 4; ++i) totalW += arcGap + soundLayers[i].getSize().x;
-
-	sf::Vector2f center = mainSize * 0.5f;
-	float x = center.x - totalW * 0.5f;
-	float centerY = center.y;
-
-	// Speaker first, then each arc to its right, all vertically centered
-	soundLayers[1].setPosition({ x, centerY - soundLayers[1].getSize().y * 0.5f });
-	float cursorX = x + soundLayers[1].getSize().x;
-	for (int i = 2; i <= 4; ++i) {
-		cursorX += arcGap;
-		soundLayers[i].setPosition({ cursorX, centerY - soundLayers[i].getSize().y * 0.5f });
-		cursorX += soundLayers[i].getSize().x;
-	}
-
-	// Mute icon sits where the speaker is
-	soundLayers[0].setPosition({ x, centerY - soundLayers[0].getSize().y * 0.5f });
-
-	// Clickable area covers the whole icon
-	sf::FloatRect soundClickArea({ x, centerY - 100.f }, { totalW, 200.f });
-
-
+	// ---------- Settings page (inside MainMenu's terminal window) ----------
+	// The panel art, sound-icon layout and click area now live in MainMenu, so
+	// Settings keeps the main menu window's size/position over the desktop.
+	// This code only owns the volume itself and reports the icon level to it.
 	float volume = 50.f;
 	sf::Listener::setGlobalVolume(volume);
 
 	auto updateSoundIcon = [&]() {
+		std::size_t soundLevel = 1;
 		if (volume <= 0.f)       soundLevel = 0;   // mute icon
 		else if (volume <= 25.f) soundLevel = 1;   // speaker + 1 dot
 		else if (volume <= 50.f) soundLevel = 2;   // + sound2 dots
 		else if (volume <= 75.f) soundLevel = 3;   // + sound3 dots
 		else                     soundLevel = 4;   // + sound4 dots
+		mainMenu.setSoundLevel(soundLevel);
 		};
+	mainMenu.setOnSoundIconClicked([&]() {
+		volume = (volume >= 100.f) ? 0.f : volume + 10.f;
+		sf::Listener::setGlobalVolume(volume);
+		updateSoundIcon();
+		});
 	updateSoundIcon();   // set the correct icon at startup
+
 	auto openSettings = [&]() {
-		mainMenu.closeTerminalWindow();
-		screenState = ScreenState::SoundMenu;
-		mainWindow.requestFocus();
+		mainMenu.showPage(MainMenu::Page::Settings);
 		};
 
 	sf::Clock clock;
@@ -1342,12 +1200,11 @@ int main() {
 			}
 			else if (const auto* keyPressed = event->getIf<sf::Event::KeyPressed>()) {
 				if (keyPressed->code == sf::Keyboard::Key::Escape) {
-					if (screenState == ScreenState::SoundMenu)
+					if (screenState == ScreenState::MainMenu && mainMenu.page() != MainMenu::Page::Main)
 					{
-						screenState = ScreenState::MainMenu;
-						mainMenu.openTerminalWindow(mainWindow);
+						mainMenu.showPage(MainMenu::Page::Main);
 					}
-					else if (screenState == ScreenState::Credits || screenState == ScreenState::Outro) {
+					else if (screenState == ScreenState::Outro) {
 						screenState = ScreenState::MainMenu;
 						mainMenu.resetHover();
 						mainMenu.openTerminalWindow(mainWindow);
@@ -1371,30 +1228,16 @@ int main() {
 						mainWindow.close();
 					}
 				}
-				else if (screenState != ScreenState::Credits &&
-					screenState != ScreenState::Outro &&
+				else if (screenState != ScreenState::Outro &&
+					!(screenState == ScreenState::MainMenu && mainMenu.page() == MainMenu::Page::Credits) &&
 					!(screenState == ScreenState::Desktop && driveExplorer.isContextMenuOpen())) {
 					if (itiWindow.isOpen()) closeItiWindow();
 					tryHandleDebugShortcut(keyPressed->code);
 				}
 			}
 
-			// Click or Space/Enter skips the intro (Escape keeps its global exit behavior)
-			if (screenState == ScreenState::Intro) {
-				bool skipIntro = false;
-				if (const auto* mouse = event->getIf<sf::Event::MouseButtonPressed>()) {
-					if (mouse->button == sf::Mouse::Button::Left) skipIntro = true;
-				}
-				if (const auto* key = event->getIf<sf::Event::KeyPressed>()) {
-					if (key->code == sf::Keyboard::Key::Space || key->code == sf::Keyboard::Key::Enter) {
-						skipIntro = true;
-					}
-				}
-				if (skipIntro) {
-					enterDesktop(false);
-					continue;
-				}
-			}
+			// The intro is intentionally unskippable: clicks/Space/Enter do nothing,
+			// it only ends when every message has finished typing (see Intro state below).
 
 			if (screenState == ScreenState::MainMenu) {
 				MenuAction action = mainMenu.handleDesktopEvent(*event);
@@ -1402,10 +1245,7 @@ int main() {
 					beginIntro();
 				}
 				else if (action == MenuAction::Credits) {
-					mainMenu.closeTerminalWindow();
-					mainMenu.resetHover();
-					creditsTimer = 0.f;
-					screenState = ScreenState::Credits;
+					mainMenu.showPage(MainMenu::Page::Credits);
 				}
 				else if (action == MenuAction::Exit) {
 					mainMenu.closeTerminalWindow();
@@ -1414,20 +1254,6 @@ int main() {
 				else if (action == MenuAction::Settings)
 				{
 					openSettings();
-				}
-			}
-			else if (screenState == ScreenState::SoundMenu)
-			{
-				if (const auto* click = event->getIf<sf::Event::MouseButtonPressed>()) {
-					sf::Vector2f mouse = mainWindow.mapPixelToCoords(click->position);
-
-					if (click->button == sf::Mouse::Button::Left && soundClickArea.contains(mouse))
-					{
-						volume = (volume >= 100.f) ? 0.f : volume + 10.f;
-						sf::Listener::setGlobalVolume(volume);
-						updateSoundIcon();
-
-					}
 				}
 			}
 			else if (screenState == ScreenState::Desktop && activeDrive == -1 && !thisPcWindow.isOpen() && !itiWindow.isOpen() && !pendingOutro) {
@@ -1463,10 +1289,7 @@ int main() {
 				continue;
 			}
 			else if (action == MenuAction::Credits) {
-				mainMenu.closeTerminalWindow();
-				mainMenu.resetHover();
-				creditsTimer = 0.f;
-				screenState = ScreenState::Credits;
+				mainMenu.showPage(MainMenu::Page::Credits);
 				continue;
 			}
 			else if (action == MenuAction::Exit) {
@@ -1488,25 +1311,6 @@ int main() {
 			mainWindow.display();
 
 			mainMenu.drawTerminal();
-			continue;
-		}
-
-		if (screenState == ScreenState::SoundMenu)
-		{
-			clock.restart();
-			mainWindow.clear(sf::Color::Black);
-			mainWindow.draw(settingsPanel);
-
-			if (soundLevel == 0) {
-				mainWindow.draw(soundLayers[0]);                  // mute
-			}
-			else {
-				for (std::size_t i = 1; i <= soundLevel; ++i)     // speaker + arcs
-					mainWindow.draw(soundLayers[i]);
-			}
-
-			cursor.draw(mainWindow);
-			mainWindow.display();
 			continue;
 		}
 
@@ -1537,20 +1341,17 @@ int main() {
 			continue;
 		}
 
-		if (screenState == ScreenState::Credits) {
-			clock.restart();
-
-			mainWindow.clear(sf::Color::Black);
-			if (creditsScreenTexture.getSize().x > 0u) {
-				mainWindow.draw(creditsScreenRect);
-			}
-			cursor.draw(mainWindow);
-			mainWindow.display();
-			continue;
-		}
-
 		if (screenState == ScreenState::Outro) {
 			outroTimer += clock.restart().asSeconds();
+
+			// After the red screen has shown for redDuration, return to the main menu
+			if (outroTimer >= blueDuration + redDuration) {
+				outroTimer = 0.f;
+				screenState = ScreenState::MainMenu;
+				mainMenu.resetHover();
+				mainMenu.openTerminalWindow(mainWindow);
+				continue;
+			}
 
 			mainWindow.clear(sf::Color::Black);
 			if (outroTimer < blueDuration) {
@@ -1583,21 +1384,15 @@ int main() {
 						break;
 					}
 				}
-				if (const auto* pressed = event->getIf<sf::Event::MouseButtonPressed>()) {
-					if (pressed->button == sf::Mouse::Button::Left &&
-						itiCloseBounds.contains(itiWindow.mapPixelToCoords(pressed->position))) {
-						closeItiWindow();
-						break;
-					}
-				}
 			}
 		}
 
-		// Poll the separate This PC window (explorer, close button, its own keys)
+		// Poll the separate This PC window (explorer, its own keys)
 		if (thisPcWindow.isOpen()) {
 			while (const auto event = thisPcWindow.pollEvent()) {
 				if (event->is<sf::Event::Closed>()) {
-					// The OS closed the window.  Tear down anything it owned.
+					// The OS close (X) button was clicked.  Tear down anything it owned.
+					thisPcWindow.close();
 					if (activeDrive != -1) {
 						closeActiveLevel();
 					}
@@ -1638,15 +1433,8 @@ int main() {
 				}
 
 				if (activeDrive == -1) {
-					// Check the close button before the explorer so an address
-					// bar or icon hit test cannot swallow the click.
 					if (const auto* pressed = event->getIf<sf::Event::MouseButtonPressed>()) {
 						const sf::Vector2f clickWorld = thisPcWindow.mapPixelToCoords(pressed->position);
-						if (pressed->button == sf::Mouse::Button::Left &&
-							thisPcCloseBounds.contains(clickWorld)) {
-							closeThisPcWindow(true);
-							break;
-						}
 
 						// Absorb clicks on the virus helper so clicking it doesn't pass through to the explorer
 						if (virusInThisPc && intro.hasVirus()) {
@@ -1725,6 +1513,13 @@ int main() {
 
 		float dt = std::min(clock.restart().asSeconds(), 0.05f);
 
+		// Winning condition: start the outro once C:'s ADMINISTRATOR file
+		// (drive 0) has been deleted, using its password from the C: level 2 folder.
+		if (!pendingOutro && activeDrive == -1 && driveExplorer.isFileDeleted(0)) {
+			pendingOutro = true;
+			outroDelayTimer = 0.f;
+		}
+
 		if (pendingOutro) {
 			outroDelayTimer += dt;
 			if (outroDelayTimer >= outroDelayDuration) {
@@ -1798,26 +1593,6 @@ int main() {
 			itiRect.setTexture(&itiScreenTexture, true);
 			itiWindow.draw(itiRect);
 
-			const sf::Vector2f closeMouse = itiWindow.mapPixelToCoords(sf::Mouse::getPosition(itiWindow));
-			const bool closeHovered = itiCloseBounds.contains(closeMouse);
-
-			sf::CircleShape closeCircle(20.f);
-			closeCircle.setOrigin({ 20.f, 20.f });
-			closeCircle.setPosition(itiCloseCenter);
-			closeCircle.setFillColor(closeHovered ? sf::Color(225, 70, 70) : sf::Color(175, 45, 45));
-			closeCircle.setOutlineThickness(2.f);
-			closeCircle.setOutlineColor(sf::Color(255, 255, 255, 210));
-			itiWindow.draw(closeCircle);
-
-			sf::RectangleShape closeX({ 19.f, 3.f });
-			closeX.setOrigin({ 9.5f, 1.5f });
-			closeX.setPosition(itiCloseCenter);
-			closeX.setFillColor(sf::Color::White);
-			closeX.setRotation(sf::degrees(45.f));
-			itiWindow.draw(closeX);
-			closeX.setRotation(sf::degrees(-45.f));
-			itiWindow.draw(closeX);
-
 			cursor.draw(itiWindow);
 			itiWindow.display();
 		}
@@ -1854,29 +1629,6 @@ int main() {
 					intro.drawDialogue(thisPcWindow, restPosition, virusSize, mainSize);
 				}
 			}
-
-			// Borderless-window close button, drawn in the explorer view space.
-			const sf::Vector2f closeMouse = thisPcWindow.mapPixelToCoords(sf::Mouse::getPosition(thisPcWindow));
-			const bool closeHovered = activeDrive == -1 && thisPcCloseBounds.contains(closeMouse);
-
-			sf::CircleShape closeCircle(20.f);
-			closeCircle.setOrigin({ 20.f, 20.f });
-			closeCircle.setPosition(thisPcCloseCenter);
-			closeCircle.setFillColor(activeDrive == -1
-				? (closeHovered ? sf::Color(225, 70, 70) : sf::Color(175, 45, 45))
-				: sf::Color(110, 110, 110));
-			closeCircle.setOutlineThickness(2.f);
-			closeCircle.setOutlineColor(sf::Color(255, 255, 255, 210));
-			thisPcWindow.draw(closeCircle);
-
-			sf::RectangleShape closeX({ 19.f, 3.f });
-			closeX.setOrigin({ 9.5f, 1.5f });
-			closeX.setPosition(thisPcCloseCenter);
-			closeX.setFillColor(sf::Color::White);
-			closeX.setRotation(sf::degrees(45.f));
-			thisPcWindow.draw(closeX);
-			closeX.setRotation(sf::degrees(-45.f));
-			thisPcWindow.draw(closeX);
 
 			cursor.draw(thisPcWindow);
 			thisPcWindow.display();
@@ -2181,10 +1933,9 @@ int main() {
 				// Level 1 -> open drive interior; Level 2 -> open internal folder components
 				driveExplorer.onLevelCompleted(completedDrive, completedLevel);
 
-				if (completedDrive == 0 && completedLevel == 2) {
-					pendingOutro = true;
-					outroDelayTimer = 0.f;
-				}
+				// Note: finishing C:'s last level no longer triggers the outro.
+				// It only reveals the password file; the outro starts after the
+				// player deletes C:'s ADMINISTRATOR file (checked below).
 
 				// Return to the This PC window, now showing the updated explorer.
 				openThisPcWindow(true);

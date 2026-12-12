@@ -367,10 +367,14 @@ void Intro::updateDialogue(float dt) {
             m_dialogueIndex + 1 >= m_dialogueMessages.size();
         const float readPause = isLast ? 4.f : 2.5f;
         if (m_dialogueReadTimer >= readPause) {
-            m_dialogueIndex = m_dialogueMessages.empty()
-                ? 0
-                : (m_dialogueIndex + 1) % m_dialogueMessages.size();
-            prepareDialogueMessage();
+            if (isLast) {
+                // Both messages have been shown: hide the bubble instead of looping.
+                stopDialogue();
+            }
+            else {
+                m_dialogueIndex++;
+                prepareDialogueMessage();
+            }
         }
     }
 }

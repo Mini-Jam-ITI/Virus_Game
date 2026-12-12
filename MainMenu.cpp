@@ -156,6 +156,43 @@ bool MainMenu::load(const std::string& assetsDir, sf::Vector2f desktopSize) {
 			});
 	}
 
+	// 4. Settings page (same-sized panel art) + sound icon layers
+	if (!m_settingsBgTexture.loadFromFile(assetsDir + "settings panel.png")) {
+		std::cerr << "Failed to load: " << assetsDir << "settings panel.png" << std::endl;
+		ok = false;
+		m_settingsBgSprite.emplace(m_terminalBgTexture); // fall back to the main panel
+	}
+	else {
+		m_settingsBgTexture.setSmooth(true);
+		m_settingsBgSprite.emplace(m_settingsBgTexture);
+	}
+
+	const std::array<const char*, 5> soundFiles = { "mute.png", "sound1.png", "2.png", "3.png", "4.png" };
+	for (std::size_t i = 0; i < m_soundTextures.size(); ++i) {
+		const std::string path = assetsDir + soundFiles[i];
+		if (!m_soundTextures[i].loadFromFile(path)) {
+			std::cerr << "Failed to load: " << path << std::endl;
+			ok = false;
+		}
+		m_soundTextures[i].setSmooth(true);
+		m_soundSprites[i].emplace(m_soundTextures[i]);
+	}
+
+	// 5. Credits page art (filename case/ext varies, like the old loader in Source.cpp)
+	bool creditsLoaded = false;
+	for (const char* ext : { ".jpeg", ".jpg", ".png", ".JPEG", ".JPG", ".PNG" }) {
+		if (m_creditsTexture.loadFromFile(assetsDir + "CREDITS" + ext)) {
+			creditsLoaded = true;
+			break;
+		}
+	}
+	if (!creditsLoaded) {
+		std::cerr << "Failed to load: " << assetsDir << "CREDITS.*" << std::endl;
+		ok = false;
+	}
+	m_creditsTexture.setSmooth(true);
+	m_creditsSprite.emplace(m_creditsTexture);
+
 	layoutDesktopUI(desktopSize);
 	layoutTerminalUI(sf::Vector2f(m_terminalSize));
 
@@ -255,6 +292,86 @@ void MainMenu::layoutTerminalUI(sf::Vector2f terminalSize) {
 			barY + btn.textOffset.y * contentScale
 			});
 	}
+
+	// --- Settings & Credits pages: laid out in the same terminal window ---
+	if (m_settingsBgSprite && m_settingsBgSprite->getTexture().getSize().x > 0u) {
+		const sf::Vector2f bgSize(m_settingsBgSprite->getTexture().getSize());
+		m_settingsBgSprite->setScale({ terminalSize.x / bgSize.x, terminalSize.y / bgSize.y });
+		m_settingsBgSprite->setPosition({ 0.f, 0.f });
+	}
+
+	// Credits art goes below the panel's titlebar (top ~61/751 of the panel art),
+	// fitted with its aspect preserved so it keeps the main menu's perspective.
+	if (m_creditsSprite && m_creditsTexture.getSize().x > 0u && m_creditsTexture.getSize().y > 0u) {
+		const sf::Vector2f texSize(m_creditsTexture.getSize());
+		const float titlebarH = terminalSize.y * (61.f / 751.f);
+		const float availW = terminalSize.x * 0.92f;
+		const float availH = (terminalSize.y - titlebarH) * 0.92f;
+		const float scale = std::min(availW / texSize.x, availH / texSize.y);
+		m_creditsSprite->setScale({ scale, scale });
+		m_creditsSprite->setPosition({
+			(terminalSize.x - texSize.x * scale) * 0.5f,
+			titlebarH + ((terminalSize.y - titlebarH) - texSize.y * scale) * 0.5f
+			});
+	}
+
+	// Sound icon (speaker + arcs, or mute), centered in the window and scaled
+	// to fit it the same way the title/buttons are.
+	const float rawArcGap = 6.f;
+	float rawTotalW = 0.f;
+	float rawMaxH = 0.f;
+	for (std::size_t i = 1; i < m_soundTextures.size(); ++i) {
+		const sf::Vector2u sz = m_soundTextures[i].getSize();
+		rawTotalW += static_cast<float>(sz.x) + (i > 1 ? rawArcGap : 0.f);
+		rawMaxH = std::max(rawMaxH, static_cast<float>(sz.y));
+	}
+	if (!m_soundSprites[0] || m_soundTextures[0].getSize().y == 0u) {
+		rawMaxH = std::max(rawMaxH, static_cast<float>(m_soundTextures[1].getSize().y));
+	}
+	else {
+		rawMaxH = std::max(rawMaxH, static_cast<float>(m_soundTextures[0].getSize().y));
+	}
+
+	if (rawTotalW > 0.f && rawMaxH > 0.f) {
+		const float s = std::min(
+			(terminalSize.x * 0.65f) / rawTotalW,
+			(terminalSize.y * 0.55f) / rawMaxH);
+		const float gap = rawArcGap * s;
+		const sf::Vector2f center = terminalSize * 0.5f;
+		float x = center.x - rawTotalW * s * 0.5f;
+
+		auto placeLayer = [&](std::size_t i, float layerX) {
+			if (!m_soundSprites[i] || m_soundTextures[i].getSize().x == 0u) return;
+			const sf::Vector2f sz = sf::Vector2f(m_soundTextures[i].getSize()) * s;
+			m_soundSprites[i]->setScale({ s, s });
+			m_soundSprites[i]->setPosition({ layerX, center.y - sz.y * 0.5f });
+		};
+
+		placeLayer(1, x); // speaker
+		placeLayer(0, x); // mute sits where the speaker is
+		float cursorX = x + static_cast<float>(m_soundTextures[1].getSize().x) * s;
+		for (std::size_t i = 2; i < m_soundSprites.size(); ++i) {
+			cursorX += gap;
+			placeLayer(i, cursorX);
+			cursorX += static_cast<float>(m_soundTextures[i].getSize().x) * s;
+		}
+
+		m_soundClickArea = {
+			{ x, center.y - rawMaxH * s * 0.5f },
+			{ rawTotalW * s, rawMaxH * s }
+		};
+	}
+}
+
+void MainMenu::showPage(Page page) {
+	m_page = page;
+	resetHover();
+	m_selectedIndex = 0;
+	m_lastMousePos = { -1, -1 };
+	syncSelectionToHover();
+	if (m_terminalWindow.isOpen()) {
+		m_terminalWindow.requestFocus();
+	}
 }
 
 void MainMenu::openTerminalWindow(sf::RenderWindow& mainWindow) {
@@ -292,10 +409,12 @@ void MainMenu::closeTerminalWindow() {
 	if (m_terminalWindow.isOpen()) {
 		m_terminalWindow.close();
 	}
+	m_page = Page::Main; // next time the window opens it shows the main menu
 	resetHover();
 }
 
 MenuAction MainMenu::handleNavigationKey(sf::Keyboard::Key key) {
+	if (m_page != Page::Main) return MenuAction::None; // hidden buttons stay inert on sub-pages
 	const std::size_t count = m_buttons.size();
 	if (key == sf::Keyboard::Key::W || key == sf::Keyboard::Key::Up ||
 		key == sf::Keyboard::Key::A || key == sf::Keyboard::Key::Left)
@@ -332,8 +451,36 @@ MenuAction MainMenu::pollTerminalEvents(sf::Keyboard::Key* outUnhandledKey) {
 	MenuAction triggered = MenuAction::None;
 	while (const auto event = m_terminalWindow.pollEvent()) {
 		if (event->is<sf::Event::Closed>()) {
+			if (m_page != Page::Main) {
+				// Sub-pages have no window of their own to close: X goes back
+				// to the main page, exactly like Escape.
+				showPage(Page::Main);
+				continue;
+			}
 			m_terminalWindow.close();
 			return MenuAction::Exit;
+		}
+
+		if (m_page != Page::Main) {
+			if (const auto* keyPressed = event->getIf<sf::Event::KeyPressed>()) {
+				if (keyPressed->code == sf::Keyboard::Key::Escape) {
+					showPage(Page::Main);
+				}
+				else if (m_page == Page::Settings && outUnhandledKey != nullptr) {
+					*outUnhandledKey = keyPressed->code; // keep debug shortcuts working, as before
+				}
+				// Credits swallows other keys (it previously blocked shortcuts too)
+				continue;
+			}
+			if (m_page == Page::Settings) {
+				if (const auto* pressed = event->getIf<sf::Event::MouseButtonPressed>();
+					pressed && pressed->button == sf::Mouse::Button::Left &&
+					m_soundClickArea.contains(m_terminalWindow.mapPixelToCoords(pressed->position)) &&
+					m_onSoundIconClicked) {
+					m_onSoundIconClicked();
+				}
+			}
+			continue;
 		}
 
 		if (const auto* keyPressed = event->getIf<sf::Event::KeyPressed>()) {
@@ -362,7 +509,7 @@ MenuAction MainMenu::pollTerminalEvents(sf::Keyboard::Key* outUnhandledKey) {
 }
 
 void MainMenu::update() {
-	if (!m_terminalWindow.isOpen()) return;
+	if (!m_terminalWindow.isOpen() || m_page != Page::Main) return;
 
 	// Only let mouse override keyboard selection when the cursor actually moves
 	const sf::Vector2i pixelPos = sf::Mouse::getPosition(m_terminalWindow);
@@ -411,19 +558,41 @@ void MainMenu::drawTerminal() {
 
 	m_terminalWindow.clear(sf::Color::Black);
 
-	if (m_terminalBgSprite) {
+	// Same window frame/background on every page; only the contents change.
+	if (m_page == Page::Settings && m_settingsBgSprite) {
+		m_terminalWindow.draw(*m_settingsBgSprite);
+	}
+	else if (m_terminalBgSprite) {
 		m_terminalWindow.draw(*m_terminalBgSprite);
 	}
-	if (m_titleSprite) {
-		m_terminalWindow.draw(*m_titleSprite);
-	}
 
-	for (const MenuButton& btn : m_buttons) {
-		if (btn.hover.isHovered() && btn.hover.hasHoverPng()) {
-			btn.hover.drawOverlay(m_terminalWindow);
+	if (m_page == Page::Settings) {
+		if (m_soundLevel == 0) {
+			if (m_soundSprites[0]) m_terminalWindow.draw(*m_soundSprites[0]); // mute
 		}
-		else if (btn.normalSprite) {
-			m_terminalWindow.draw(*btn.normalSprite);
+		else {
+			for (std::size_t i = 1; i <= m_soundLevel && i < m_soundSprites.size(); ++i) {
+				if (m_soundSprites[i]) m_terminalWindow.draw(*m_soundSprites[i]); // speaker + arcs
+			}
+		}
+	}
+	else if (m_page == Page::Credits) {
+		if (m_creditsSprite && m_creditsTexture.getSize().x > 0u) {
+			m_terminalWindow.draw(*m_creditsSprite);
+		}
+	}
+	else {
+		if (m_titleSprite) {
+			m_terminalWindow.draw(*m_titleSprite);
+		}
+
+		for (const MenuButton& btn : m_buttons) {
+			if (btn.hover.isHovered() && btn.hover.hasHoverPng()) {
+				btn.hover.drawOverlay(m_terminalWindow);
+			}
+			else if (btn.normalSprite) {
+				m_terminalWindow.draw(*btn.normalSprite);
+			}
 		}
 	}
 

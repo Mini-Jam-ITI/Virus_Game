@@ -364,7 +364,7 @@ void DriveExplorer::buildLayouts() {
 					1,
 					d.level1Dir,
 					"Art/Levels/E Drive/Level 1/",
-					(driveIdx == 2) ? "AntiVirus " : (d.letter + " Firewall ")
+					d.letter + " Firewall"
 				};
 			}
 			else {
@@ -422,7 +422,7 @@ void DriveExplorer::buildLayouts() {
 				2,
 				d.level2Dir,
 				"Art/Levels/D Drive/Level 2/",
-				d.letter + " Level 2 - "
+				d.letter + " Firewall"
 			};
 		}
 		else {
@@ -842,7 +842,7 @@ std::optional<LevelLaunchRequest> DriveExplorer::applyDebugShortcut(int shortcut
 			1,
 			d.level1Dir,
 			"Art/Levels/E Drive/Level 1/",
-			d.letter + " Firewall "
+			d.letter + " Firewall"
 		};
 	}
 	else if (shortcutMode == 2) {

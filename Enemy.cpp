@@ -259,23 +259,12 @@ bool Enemy::loadTexture(const std::filesystem::path& path)
     return true;
 }
 
-void Enemy::draw(sf::RenderTarget& target, bool drawHitbox) const
+void Enemy::draw(sf::RenderTarget& target) const
 {
     if (!m_alive)
         return;
 
     target.draw(m_shape);
-
-    if (drawHitbox)
-    {
-        sf::FloatRect ehb = getLocalHitboxAt(m_shape.getPosition());
-        sf::RectangleShape outline(ehb.size);
-        outline.setPosition(ehb.position);
-        outline.setFillColor(sf::Color::Transparent);
-        outline.setOutlineColor(sf::Color::Red);
-        outline.setOutlineThickness(2.f);
-        target.draw(outline);
-    }
 }
 
 EnemyCollisionResult Enemy::checkPlayerCollision(

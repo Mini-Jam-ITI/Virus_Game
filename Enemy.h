@@ -54,7 +54,7 @@ public:
     sf::FloatRect getDesktopHitbox(const sf::RenderWindow& win) const;
 
     bool loadTexture(const std::filesystem::path& path);
-    void draw(sf::RenderTarget& target, bool drawHitbox = false) const;
+    void draw(sf::RenderTarget& target) const;
 
     EnemyCollisionResult checkPlayerCollision(
         const sf::RenderWindow& win,

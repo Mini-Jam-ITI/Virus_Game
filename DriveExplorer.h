@@ -21,7 +21,7 @@ struct LevelLaunchRequest {
 	int levelNumber = 0;  // 1 = opening drive, 2 = opening internal folder
 	std::string levelDir;
 	std::string fallbackDir;
-	std::string windowTitlePrefix;
+	std::string windowTitle; // Shared by every level window, e.g. "C: Firewall"
 };
 
 struct DriveState {
@@ -75,6 +75,12 @@ public:
 	void closeContextMenu();
 	[[nodiscard]] bool isContextMenuOpen() const;
 	[[nodiscard]] ExplorerView getView() const noexcept { return m_view; }
+
+	// True once the drive's ADMINISTRATOR file has been deleted (0 = C:, 1 = D:, 2 = E:)
+	[[nodiscard]] bool isFileDeleted(int driveIndex) const {
+		return driveIndex >= 0 && driveIndex < static_cast<int>(m_drives.size()) &&
+			m_drives[driveIndex].fileDeleted;
+	}
 
 private:
 	struct DriveIcon {
