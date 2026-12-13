@@ -75,6 +75,9 @@ public:
 	void closeContextMenu();
 	[[nodiscard]] bool isContextMenuOpen() const;
 	[[nodiscard]] ExplorerView getView() const noexcept { return m_view; }
+	[[nodiscard]] bool isDriveDeleted(int driveIndex) const noexcept {
+		return driveIndex >= 0 && driveIndex < static_cast<int>(m_drives.size()) && m_drives[driveIndex].fileDeleted;
+	}
 
 	// True once the drive's ADMINISTRATOR file has been deleted (0 = C:, 1 = D:, 2 = E:)
 	[[nodiscard]] bool isFileDeleted(int driveIndex) const {

@@ -1212,6 +1212,11 @@ int main() {
 					else if (screenState == ScreenState::Desktop && itiWindow.isOpen()) {
 						closeItiWindow();
 					}
+					else if (screenState == ScreenState::Desktop && activeDrive != -1) {
+						closeActiveLevel();
+						openThisPcWindow(false);
+						thisPcWindow.requestFocus();
+					}
 					else if (screenState == ScreenState::Desktop && thisPcWindow.isOpen()) {
 						if (driveExplorer.isContextMenuOpen()) {
 							driveExplorer.closeContextMenu();
@@ -1459,6 +1464,10 @@ int main() {
 
 		if (activeDrive == -1 && thisPcWindow.isOpen()) {
 			driveExplorer.pollContextMenuEvents(thisPcWindow);
+			if (!pendingOutro && driveExplorer.isDriveDeleted(0)) {
+				pendingOutro = true;
+				outroDelayTimer = 0.f;
+			}
 		}
 
 		// Poll AntiVirus windows events
@@ -1472,7 +1481,11 @@ int main() {
 				}
 				else if (const auto* keyPressed = event->getIf<sf::Event::KeyPressed>()) {
 					if (keyPressed->code == sf::Keyboard::Key::Escape) {
-						mainWindow.close();
+						closeActiveLevel();
+						openThisPcWindow(false);
+						thisPcWindow.requestFocus();
+						shortcutTriggeredInSub = true;
+						break;
 					}
 					else if (tryHandleDebugShortcut(keyPressed->code)) {
 						shortcutTriggeredInSub = true;
@@ -1495,19 +1508,9 @@ int main() {
 				}
 			}
 			if (!anySubOpen) {
-				SetLockedWindow(nullptr);
-				windows.clear();
-				enemies.clear();
-				spikes.clear();
-				currentWindow = nullptr;
-				activeDrive = -1;
-				activeLevelNumber = 0;
-				if (thisPcWindow.isOpen()) {
-					thisPcWindow.requestFocus();
-				}
-				else {
-					mainWindow.requestFocus();
-				}
+				closeActiveLevel();
+				openThisPcWindow(false);
+				thisPcWindow.requestFocus();
 			}
 		}
 
@@ -1933,9 +1936,7 @@ int main() {
 				// Level 1 -> open drive interior; Level 2 -> open internal folder components
 				driveExplorer.onLevelCompleted(completedDrive, completedLevel);
 
-				// Note: finishing C:'s last level no longer triggers the outro.
-				// It only reveals the password file; the outro starts after the
-				// player deletes C:'s ADMINISTRATOR file (checked below).
+
 
 				// Return to the This PC window, now showing the updated explorer.
 				openThisPcWindow(true);
