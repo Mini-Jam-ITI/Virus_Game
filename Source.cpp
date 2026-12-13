@@ -1713,7 +1713,9 @@ int main() {
 			float minY = curPos.y;
 			float maxY = curPos.y + curSize.y - size.y;
 
-			auto trySwitchToOtherWindow = [&](sf::Vector2f targetPos, sf::Vector2f dir) -> bool {
+			const bool allowOverlapWallExit = (activeDrive == 0 && activeLevelNumber == 1);
+
+			auto trySwitchToOtherWindow = [&](sf::Vector2f targetPos, sf::Vector2f dir, bool allowForwardStep) -> bool {
 				if (!allowWindowSwitch) return false;
 
 				sf::Vector2f targetCenter = targetPos + size * 0.5f;
@@ -1758,8 +1760,8 @@ int main() {
 						}
 					}
 
-					// When exiting through an overlapped wall, also allow stepping past the seam into open space
-					if (!canEnter && dir.x != 0.f) {
+					// Level 4 only: when exiting through an overlapped wall, also step past the seam into open space
+					if (!canEnter && allowForwardStep && dir.x != 0.f) {
 						for (int fwd = 4; fwd <= 48; fwd += 4) {
 							float testX = std::clamp(
 								clampedNext.x + dir.x * static_cast<float>(fwd),
@@ -1855,8 +1857,8 @@ int main() {
 						}
 					}
 
-					// Allow exiting through a solid wall when another window overlaps open space over it
-					if (blockedByWall && trySwitchToOtherWindow(blockedCand, axisDir)) {
+					// Level 4 only: allow exiting through a solid wall when another window overlaps open space over it
+					if (allowOverlapWallExit && blockedByWall && trySwitchToOtherWindow(blockedCand, axisDir, true)) {
 						return;
 					}
 
@@ -1871,8 +1873,8 @@ int main() {
 					}
 				}
 				else {
-					// Allow jumping up out of a window when another window overlaps open space above it
-					if (axisDir.y < 0.f && trySwitchToOtherWindow(nextPos, axisDir)) {
+					// Level 4 only: allow jumping up out of a window when another window overlaps open space above it
+					if (allowOverlapWallExit && axisDir.y < 0.f && trySwitchToOtherWindow(nextPos, axisDir, true)) {
 						return;
 					}
 
@@ -1899,7 +1901,7 @@ int main() {
 			}
 
 			// 2. Trying to cross out of the current window into a neighboring window
-			if (trySwitchToOtherWindow(nextPos, axisDir)) {
+			if (trySwitchToOtherWindow(nextPos, axisDir, allowOverlapWallExit)) {
 				return;
 			}
 
