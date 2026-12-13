@@ -101,3 +101,26 @@ void SetWindowOwner(sf::RenderWindow& popup, sf::RenderWindow& owner) {
     (void)owner;
 #endif
 }
+
+void HideConsoleWindow() {
+#ifdef _WIN32
+    if (HWND consoleHwnd = GetConsoleWindow()) {
+        ShowWindow(consoleHwnd, SW_HIDE);
+    }
+#endif
+}
+
+void BringWindowToFront(sf::RenderWindow& window) {
+#ifdef _WIN32
+    if (!window.isOpen()) return;
+    if (HWND hwnd = window.getNativeHandle()) {
+        if (IsIconic(hwnd)) {
+            ShowWindow(hwnd, SW_RESTORE);
+        }
+        BringWindowToTop(hwnd);
+        SetForegroundWindow(hwnd);
+    }
+#else
+    (void)window;
+#endif
+}

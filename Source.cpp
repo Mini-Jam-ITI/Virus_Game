@@ -609,10 +609,10 @@ std::vector<EnemySpawnSpec> GetEnemySpawnsForLevel(int driveIndex, int levelNumb
 		};
 	}
 
-	// Future Level 5: C Drive - Level 2
+	// Level 5: C Drive - Level 2 (8 windows)
 	if (driveIndex == 0 && levelNumber == 2) {
 		return {
-			{ 2, 0.5f, 135.f }
+			{ 6, 0.20f, 135.f }  // Window 7 (index 6), left walkway (wide flat patrol)
 		};
 	}
 
@@ -739,6 +739,8 @@ void SpawnPlayerInWindow0(
 }
 
 int main() {
+	HideConsoleWindow();
+
 	// Borderless fullscreen main window so AntiVirus windows can pop up cleanly on top
 	sf::RenderWindow mainWindow(
 		sf::VideoMode::getDesktopMode(),
@@ -1046,6 +1048,12 @@ int main() {
 		};
 
 	auto closeActiveLevel = [&]() {
+		if (thisPcWindow.isOpen()) {
+			BringWindowToFront(thisPcWindow);
+		}
+		else if (mainWindow.isOpen()) {
+			BringWindowToFront(mainWindow);
+		}
 		SetLockedWindow(nullptr);
 		for (sf::RenderWindow& win : windows) {
 			if (win.isOpen()) {
@@ -1705,6 +1713,93 @@ int main() {
 			float minY = curPos.y;
 			float maxY = curPos.y + curSize.y - size.y;
 
+			auto trySwitchToOtherWindow = [&](sf::Vector2f targetPos, sf::Vector2f dir) -> bool {
+				if (!allowWindowSwitch) return false;
+
+				sf::Vector2f targetCenter = targetPos + size * 0.5f;
+				sf::Vector2f edgePoint = targetCenter + sf::Vector2f(
+					dir.x * (size.x * 0.5f + 2.f),
+					dir.y * (size.y * 0.5f + 2.f)
+				);
+				sf::Vector2f probe = targetCenter + sf::Vector2f(
+					dir.x * (size.x * 0.5f + 45.f),
+					dir.y * (size.y * 0.5f + 55.f)
+				);
+
+				for (std::size_t idx = 0; idx < windows.size(); ++idx) {
+					sf::RenderWindow& candWin = windows[idx];
+					if (&candWin == currentWindow || !candWin.isOpen()) continue;
+
+					sf::Vector2f nPos(candWin.getPosition());
+					sf::Vector2f nSize(candWin.getSize());
+					sf::FloatRect nBounds(nPos, nSize);
+
+					if (!nBounds.contains(edgePoint) && !nBounds.contains(probe)) {
+						continue;
+					}
+
+					sf::Vector2f clampedNext(
+						std::clamp(targetPos.x, nPos.x, nPos.x + nSize.x - size.x),
+						std::clamp(targetPos.y, nPos.y, nPos.y + nSize.y - size.y)
+					);
+
+					bool canEnter = !HitsLevelSolid(candWin, idx, currentLevel, player.getHitboxAt(clampedNext));
+					// Forgive small manual vertical alignment offsets when crossing horizontally between windows
+					if (!canEnter && dir.x != 0.f) {
+						for (int up = 1; up <= static_cast<int>(MAX_WINDOW_SEAM_STEP_UP); ++up) {
+							float testY = clampedNext.y - static_cast<float>(up);
+							if (testY < nPos.y) break;
+							sf::Vector2f liftedNext(clampedNext.x, testY);
+							if (!HitsLevelSolid(candWin, idx, currentLevel, player.getHitboxAt(liftedNext))) {
+								clampedNext = liftedNext;
+								canEnter = true;
+								break;
+							}
+						}
+					}
+
+					// When exiting through an overlapped wall, also allow stepping past the seam into open space
+					if (!canEnter && dir.x != 0.f) {
+						for (int fwd = 4; fwd <= 48; fwd += 4) {
+							float testX = std::clamp(
+								clampedNext.x + dir.x * static_cast<float>(fwd),
+								nPos.x,
+								nPos.x + nSize.x - size.x
+							);
+							sf::Vector2f fwdPos(testX, clampedNext.y);
+							if (!HitsLevelSolid(candWin, idx, currentLevel, player.getHitboxAt(fwdPos))) {
+								clampedNext = fwdPos;
+								canEnter = true;
+								break;
+							}
+							for (int up = 1; up <= static_cast<int>(MAX_WINDOW_SEAM_STEP_UP); ++up) {
+								float testY = clampedNext.y - static_cast<float>(up);
+								if (testY < nPos.y) break;
+								sf::Vector2f liftedFwd(testX, testY);
+								if (!HitsLevelSolid(candWin, idx, currentLevel, player.getHitboxAt(liftedFwd))) {
+									clampedNext = liftedFwd;
+									canEnter = true;
+									break;
+								}
+							}
+							if (canEnter) break;
+						}
+					}
+
+					if (canEnter) {
+						currentWindow = &candWin;
+						SetLockedWindow(currentWindow);
+						lastWindowPos = currentWindow->getPosition();
+						player.setPosition(clampedNext);
+						if (dir.y != 0.f) {
+							player.setGrounded(false);
+						}
+						return true;
+					}
+				}
+				return false;
+			};
+
 			// 1. Moving inside the current window
 			if (nextPos.x >= minX && nextPos.x <= maxX &&
 				nextPos.y >= minY && nextPos.y <= maxY) {
@@ -1713,6 +1808,8 @@ int main() {
 					float totalDist = std::abs(nextPos.x - startPos.x);
 					int steps = static_cast<int>(std::ceil(totalDist));
 					sf::Vector2f cur = startPos;
+					bool blockedByWall = false;
+					sf::Vector2f blockedCand = nextPos;
 
 					for (int s = 1; s <= steps; ++s) {
 						float targetX = (s == steps)
@@ -1751,9 +1848,16 @@ int main() {
 								}
 							}
 							if (!stepped) {
+								blockedByWall = true;
+								blockedCand = cand;
 								break;
 							}
 						}
+					}
+
+					// Allow exiting through a solid wall when another window overlaps open space over it
+					if (blockedByWall && trySwitchToOtherWindow(blockedCand, axisDir)) {
+						return;
 					}
 
 					player.setPosition(cur);
@@ -1767,6 +1871,11 @@ int main() {
 					}
 				}
 				else {
+					// Allow jumping up out of a window when another window overlaps open space above it
+					if (axisDir.y < 0.f && trySwitchToOtherWindow(nextPos, axisDir)) {
+						return;
+					}
+
 					float dist = std::abs(nextPos.y - startPos.y);
 					sf::Vector2f bestPos = startPos;
 					for (int s = 1; s <= static_cast<int>(std::ceil(dist)); ++s) {
@@ -1790,55 +1899,8 @@ int main() {
 			}
 
 			// 2. Trying to cross out of the current window into a neighboring window
-			sf::Vector2f nextCenter = nextPos + size * 0.5f;
-			sf::Vector2f edgePoint = nextCenter + sf::Vector2f(
-				axisDir.x * (size.x * 0.5f + 2.f),
-				axisDir.y * (size.y * 0.5f + 2.f)
-			);
-			sf::Vector2f probe = nextCenter + sf::Vector2f(
-				axisDir.x * (size.x * 0.5f + 45.f),
-				axisDir.y * (size.y * 0.5f + 55.f)
-			);
-
-			sf::RenderWindow* nextWin = GetCurrentWindow(windows, edgePoint);
-			if (!nextWin || nextWin == currentWindow) {
-				nextWin = GetCurrentWindow(windows, probe);
-			}
-
-			if (allowWindowSwitch && nextWin && nextWin != currentWindow) {
-				std::size_t nextIndex = static_cast<std::size_t>(nextWin - windows.data());
-				sf::Vector2f nPos(nextWin->getPosition());
-				sf::Vector2f nSize(nextWin->getSize());
-				sf::Vector2f clampedNext(
-					std::clamp(nextPos.x, nPos.x, nPos.x + nSize.x - size.x),
-					std::clamp(nextPos.y, nPos.y, nPos.y + nSize.y - size.y)
-				);
-
-				bool canEnter = !HitsLevelSolid(*nextWin, nextIndex, currentLevel, player.getHitboxAt(clampedNext));
-				// Forgive small manual vertical alignment offsets when crossing horizontally between windows
-				if (!canEnter && axisDir.x != 0.f) {
-					for (int up = 1; up <= static_cast<int>(MAX_WINDOW_SEAM_STEP_UP); ++up) {
-						float testY = clampedNext.y - static_cast<float>(up);
-						if (testY < nPos.y) break;
-						sf::Vector2f liftedNext(clampedNext.x, testY);
-						if (!HitsLevelSolid(*nextWin, nextIndex, currentLevel, player.getHitboxAt(liftedNext))) {
-							clampedNext = liftedNext;
-							canEnter = true;
-							break;
-						}
-					}
-				}
-
-				if (canEnter) {
-					currentWindow = nextWin;
-					SetLockedWindow(currentWindow);
-					lastWindowPos = currentWindow->getPosition();
-					player.setPosition(clampedNext);
-					if (axisDir.y != 0.f) {
-						player.setGrounded(false);
-					}
-					return;
-				}
+			if (trySwitchToOtherWindow(nextPos, axisDir)) {
+				return;
 			}
 
 			// 3. Blocked by the window border (fallback floor/wall)
@@ -1920,6 +1982,13 @@ int main() {
 				int completedDrive = activeDrive;
 				int completedLevel = activeLevelNumber;
 
+				// Level 1 -> open drive interior; Level 2 -> open internal folder components
+				driveExplorer.onLevelCompleted(completedDrive, completedLevel);
+
+				// Focus This PC BEFORE closing level windows so Windows doesn't activate a background window
+				openThisPcWindow(true);
+				BringWindowToFront(thisPcWindow);
+
 				SetLockedWindow(nullptr);
 				for (sf::RenderWindow& win : windows) {
 					if (win.isOpen()) {
@@ -1933,13 +2002,7 @@ int main() {
 				activeDrive = -1;
 				activeLevelNumber = 0;
 
-				// Level 1 -> open drive interior; Level 2 -> open internal folder components
-				driveExplorer.onLevelCompleted(completedDrive, completedLevel);
-
-
-
-				// Return to the This PC window, now showing the updated explorer.
-				openThisPcWindow(true);
+				BringWindowToFront(thisPcWindow);
 				thisPcWindow.requestFocus();
 				continue;
 			}
